@@ -1,0 +1,476 @@
+{% extends "base.html" %}
+{% set is_edit = feed is not none %}
+{% set action_url = "/feeds/" ~ feed.id ~ "/edit" if is_edit else "/feeds/new" %}
+{% block title %}{{ i18n.edit.title_edit if is_edit else i18n.edit.title_new }} — TrackerTV{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-4">
+  <a href="/?tab=rss" class="btn btn-sm btn-outline-secondary">
+    <i class="bi bi-arrow-left"></i>
+  </a>
+  <div>
+    <h1 class="page-title mb-0 text-light">
+      <i class="bi bi-{{ 'pencil' if is_edit else 'plus-circle' }}-fill text-warning me-2"></i>
+      {{ i18n.edit.title_edit if is_edit else i18n.edit.title_new }}
+    </h1>
+    {% if is_edit %}<p class="text-muted small mb-0">{{ feed.name }}</p>{% endif %}
+  </div>
+</div>
+
+<form id="feedForm" action="{{ action_url }}" method="post">
+  <div class="row g-4">
+
+    <!-- MAIN COLUMN: Settings & Wizard -->
+    <div class="col-lg-12">
+      <div class="glass-card p-4 mb-4">
+        <h6 class="section-label mb-3 text-light"><i class="bi bi-info-circle me-2 text-warning"></i>{{ i18n.edit.basic_info }}</h6>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-9">
+            <label for="name" class="form-label text-muted">{{ i18n.edit.feed_name }} <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name"
+                   value="{{ feed.name if is_edit else '' }}" required placeholder="{{ i18n.edit.feed_name_placeholder }}" />
+          </div>
+          <div class="col-md-3">
+            <label for="acronym" class="form-label text-muted">{{ i18n.edit.feed_acronym }}</label>
+            <input type="text" class="form-control" id="acronym" name="acronym"
+                   value="{{ feed.acronym if (is_edit and feed.acronym) else '' }}" placeholder="MTP" maxlength="20" />
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label for="url" class="form-label text-muted">{{ i18n.edit.feed_url }} <span class="text-danger">*</span></label>
+          <input type="url" class="form-control font-mono" id="url" name="url"
+                 value="{{ feed.url if is_edit else '' }}" required
+                 placeholder="https://tracker.example.com/rss?passkey=..." />
+        </div>
+
+        <div class="mb-3">
+          <label for="custom_headers" class="form-label text-muted">{{ i18n.edit.custom_headers }}</label>
+          <textarea class="form-control font-mono" id="custom_headers" name="custom_headers" rows="2"
+                    placeholder="Cookie: laravel_session=xxxxxxxx">{{ feed.custom_headers if (is_edit and feed.custom_headers) else '' }}</textarea>
+          <div class="form-text small text-muted">{{ i18n.edit.custom_headers_help }}</div>
+        </div>
+
+        <!-- Telegram credentials per feed override -->
+        <div class="row g-3 mb-3 pt-2 border-top border-secondary-subtle">
+          <div class="col-md-6">
+            <label for="telegram_token" class="form-label text-muted">Token Bot Telegram (Opcional - Sobreescribe global)</label>
+            <input type="password" class="form-control font-mono" id="telegram_token" name="telegram_token"
+                   value="{{ feed.telegram_token if (is_edit and feed.telegram_token) else '' }}" placeholder="Token especifico para esta fuente..." />
+          </div>
+          <div class="col-md-6">
+            <label for="chat_id" class="form-label text-muted">Chat ID Telegram (Opcional - Sobreescribe global)</label>
+            <input type="text" class="form-control font-mono" id="chat_id" name="chat_id"
+                   value="{{ feed.chat_id if (is_edit and feed.chat_id) else '' }}" placeholder="-1001234567890" />
+          </div>
+        </div>
+
+        <div class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" id="enabled" name="enabled"
+                 value="true" {{ 'checked' if (not is_edit or feed.enabled) else '' }} />
+          <label class="form-check-label text-light fw-semibold" for="enabled">{{ i18n.edit.enabled }}</label>
+        </div>
+      </div>
+
+      <!-- 🧙 ASISTENTE DE CONFIGURACIÓN INTERACTIVO -->
+      <div class="glass-card p-4 mb-4" id="interactiveWizard">
+        <h6 class="section-label mb-2 text-warning"><i class="bi bi-magic me-2"></i>{{ i18n.edit.wiz_title }}</h6>
+        
+        <!-- Selector de elementos reales RSS -->
+        <div class="mb-3 p-3 rounded border border-secondary" style="background: rgba(0,0,0,0.15);">
+          <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-warning fw-bold" id="btnFetchWizItems" onclick="fetchWizItems()">
+              <i class="bi bi-cloud-download me-1"></i>{{ i18n.edit.wiz_btn_fetch }}
+            </button>
+            <span id="wizFetchSpinner" class="spinner-border spinner-border-sm text-warning d-none" role="status"></span>
+            <span id="wizFetchError" class="text-danger small d-none"></span>
+          </div>
+          <div class="d-none" id="divWizSelector">
+            <label for="selWizRealItems" class="form-label small text-warning fw-semibold mb-1">{{ i18n.edit.wiz_sel_label }}</label>
+            <select class="form-select form-select-sm" id="selWizRealItems" onchange="applyWizRealItem()"></select>
+          </div>
+        </div>
+
+        <!-- Sandbox Inputs -->
+        <div class="mb-3">
+          <label for="wizTitle" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_title }}</label>
+          <input type="text" class="form-control font-mono" id="wizTitle" 
+                 value="[PACK] La Casa del Dragón - Temp.1 [Dual] [1080p] - TorrentDescarga" oninput="updateWizAll()" />
+        </div>
+        <div class="mb-3">
+          <label for="wizContent" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_html }}</label>
+          <textarea class="form-control font-mono" id="wizContent" rows="3" oninput="updateWizAll()"><strong>Size:</strong> 15.2 GB<br><strong>Seeders:</strong> 42<br><strong>Description:</strong> Torrent Pack release.</textarea>
+        </div>
+        <div class="mb-3">
+          <label for="wizLink" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_link }}</label>
+          <input type="text" class="form-control font-mono" id="wizLink" 
+                 value="https://tracker.com/download.php?id=12345&passkey=abc" oninput="updateWizAll()" />
+        </div>
+        <div class="mb-3">
+          <label for="wizGuid" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_guid }}</label>
+          <input type="text" class="form-control font-mono" id="wizGuid" 
+                 value="12345" oninput="updateWizAll()" placeholder="ej: 17481" />
+        </div>
+
+        <hr class="border-secondary my-3" />
+
+        <!-- 1. TITLE CLEAN STEP -->
+        <div class="mb-4">
+          <span class="badge bg-warning text-dark mb-2 d-inline-block">{{ i18n.edit.wiz_step1_title }}</span>
+          <div class="p-3 rounded border border-secondary" style="background: rgba(0,0,0,0.15);">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="chkWizBrackets" checked onchange="updateWizAll()" />
+              <label class="form-check-label small text-light" for="chkWizBrackets">{{ i18n.edit.wiz_chk_brackets | safe }}</label>
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="chkWizParens" onchange="updateWizAll()" />
+              <label class="form-check-label small text-light" for="chkWizParens">{{ i18n.edit.wiz_chk_parens | safe }}</label>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="chkWizSymbol" onchange="updateWizAll()" />
+                <label class="form-check-label small text-light" for="chkWizSymbol">{{ i18n.edit.wiz_chk_symbol }}</label>
+              </div>
+              <input type="text" class="form-control form-control-sm font-mono py-0 px-2" id="txtWizSymbolVal" 
+                     value=" - " style="width: 80px; height: 24px;" oninput="updateWizAll()" />
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="chkWizWord" onchange="updateWizAll()" />
+                <label class="form-check-label small text-light" for="chkWizWord">{{ i18n.edit.wiz_chk_word }}</label>
+              </div>
+              <input type="text" class="form-control form-control-sm font-mono py-0 px-2" id="txtWizWordVal" 
+                     value="[PACK]" style="width: 120px; height: 24px;" oninput="updateWizAll()" />
+            </div>
+            
+            <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" id="chkWizReplace" onchange="updateWizAll()" />
+                <label class="form-check-label small text-light" for="chkWizReplace">{{ i18n.edit.wiz_chk_replace }}</label>
+              </div>
+              <input type="text" class="form-control form-control-sm font-mono py-0 px-2" id="txtWizReplaceFind" 
+                     placeholder="." style="width: 50px; height: 24px;" oninput="updateWizAll()" />
+              <span class="small text-muted">{{ i18n.edit.wiz_replace_to }}</span>
+              <input type="text" class="form-control form-control-sm font-mono py-0 px-2" id="txtWizReplaceWith" 
+                     placeholder="(vacio)" style="width: 60px; height: 24px;" oninput="updateWizAll()" />
+            </div>
+
+            <div class="mt-3">
+              <div class="small text-muted mb-1">{{ i18n.edit.wiz_clean_preview }}</div>
+              <div class="p-2 rounded font-mono small text-success border border-success-subtle bg-success-subtle bg-opacity-10" id="wizCleanPreview">
+                La Casa del Dragón - Temp.1
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. SIZE EXTRACT STEP -->
+        <div class="mb-4">
+          <span class="badge bg-info text-dark mb-2 d-inline-block">{{ i18n.edit.wiz_step2_title }}</span>
+          <div class="p-3 rounded border border-secondary" style="background: rgba(0,0,0,0.15);">
+            <div class="row g-2 align-items-center mb-2">
+              <div class="col-8 col-sm-9">
+                <label for="wizExtractLabel" class="form-label small mb-0 text-light">{{ i18n.edit.wiz_extract_label | safe }}</label>
+              </div>
+              <div class="col-4 col-sm-3">
+                <input type="text" class="form-control form-control-sm font-mono" id="wizExtractLabel" 
+                       value="Size:" oninput="updateWizSizeExtract()" />
+              </div>
+            </div>
+            <div class="row g-2 align-items-center">
+              <div class="col-8 col-sm-9">
+                <label for="selWizExtractFormat" class="form-label small mb-0 text-light">{{ i18n.edit.wiz_extract_units }}</label>
+              </div>
+              <div class="col-4 col-sm-3">
+                <select class="form-select form-select-sm" id="selWizExtractFormat" onchange="updateWizSizeExtract()">
+                  <option value="standard">{{ i18n.edit.wiz_unit_any }}</option>
+                  <option value="strict">{{ i18n.edit.wiz_unit_bin }}</option>
+                </select>
+              </div>
+            </div>
+            <div class="mt-3 d-flex align-items-center justify-content-between">
+              <span class="small text-muted">{{ i18n.edit.wiz_extract_detected }}</span>
+              <span id="wizExtractPreviewBox" class="badge bg-success font-mono" style="font-size: 0.85rem; padding: 6px 12px;">
+                <i class="bi bi-check-circle me-1"></i><span id="wizExtractPreview">15.2 GB</span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. LINK CONFIGURATION STEP -->
+        <div class="mb-4">
+          <span class="badge bg-primary text-light mb-2 d-inline-block">{{ i18n.edit.wiz_step3_title }}</span>
+          <div class="p-3 rounded border border-secondary" style="background: rgba(0,0,0,0.15);">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="link_use_guid" name="link_use_guid" 
+                     value="true" {% if feed and feed.link_use_guid %}checked{% endif %} onchange="toggleGuidInput(); updateWizAll();" />
+              <label class="form-check-label small fw-semibold text-warning" for="link_use_guid">{{ i18n.edit.wiz_chk_guid }}</label>
+            </div>
+            <div class="form-text text-muted mb-3" style="font-size: 0.72rem;">{{ i18n.edit.wiz_guid_help }}</div>
+
+            <div id="guidPrefixGroup" class="mt-2 ps-3 border-top border-secondary border-opacity-25" style="display:none;">
+              <label class="form-label small mb-1">{{ i18n.edit.wiz_prefix_label }}</label>
+              <div class="input-group input-group-sm" style="max-width: 500px;">
+                <input type="text" class="form-control font-mono" id="link_guid_prefix" name="link_guid_prefix"
+                       value="{{ feed.link_guid_prefix or '' if is_edit else '' }}" placeholder="https://www.ejemplo.org/torrents/" oninput="updateWizAll()" />
+                <button class="btn btn-secondary btn-sm px-2" type="button" onclick="autoDetectPrefix()">
+                  <i class="bi bi-magic"></i> Auto
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TELEGRAM PREVIEW BUBBLE -->
+        <div class="mb-0 mt-4 pt-3 border-top border-secondary">
+          <span class="badge bg-info mb-2"><i class="bi bi-telegram me-1"></i>Vista Previa Telegram</span>
+          <div class="p-3 rounded border border-info-subtle bg-info-subtle bg-opacity-10">
+            <div class="telegram-preview-bubble">
+              <span class="telegram-sender text-info font-bold small">RSS Tracker Bot</span>
+              <div class="telegram-text mt-1">
+                <a href="#" target="_blank" class="text-warning text-decoration-underline fw-bold" id="telegramLinkPreview">La Casa del Dragón - Temp.1 (15.2 GB)</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Hidden form fields for regex submission -->
+      <input type="hidden" id="title_regex_clean" name="title_regex_clean" value="{{ feed.title_regex_clean if (is_edit and feed.title_regex_clean) else '' }}" />
+      <input type="hidden" id="title_transform_regex" name="title_transform_regex" value="{{ feed.title_transform_regex if (is_edit and feed.title_transform_regex) else '' }}" />
+      <input type="hidden" id="title_transform_replace" name="title_transform_replace" value="{{ feed.title_transform_replace if (is_edit and feed.title_transform_replace) else '' }}" />
+      <input type="hidden" id="size_regex_extract" name="size_regex_extract" value="{{ feed.size_regex_extract if (is_edit and feed.size_regex_extract) else '' }}" />
+      <input type="hidden" id="link_transform_regex" name="link_transform_regex" value="{{ feed.link_transform_regex if (is_edit and feed.link_transform_regex) else '' }}" />
+      <input type="hidden" id="link_transform_replace" name="link_transform_replace" value="{{ feed.link_transform_replace if (is_edit and feed.link_transform_replace) else '' }}" />
+
+    </div>
+  </div>
+
+  <!-- SAVE / CANCEL BUTTONS -->
+  <div class="row mb-5">
+    <div class="col-12 text-center">
+      <a href="/?tab=rss" class="btn btn-secondary px-4 py-2 me-2">{{ i18n.edit.btn_cancel }}</a>
+      <button type="submit" class="btn btn-accent px-5 py-2 fw-bold shadow">
+        <i class="bi bi-floppy-fill me-2"></i>{{ i18n.edit.btn_save }}
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let realFeedItems = [];
+
+  async function fetchWizItems() {
+    const url = document.getElementById('url').value.trim();
+    const spinner = document.getElementById('wizFetchSpinner');
+    const errSpan = document.getElementById('wizFetchError');
+    const selectorDiv = document.getElementById('divWizSelector');
+    const selectEl = document.getElementById('selWizRealItems');
+
+    errSpan.classList.add('d-none');
+    spinner.classList.remove('d-none');
+    selectorDiv.classList.add('d-none');
+
+    if (!url) {
+      errSpan.textContent = 'Escribe la URL del feed RSS primero.';
+      errSpan.classList.remove('d-none');
+      spinner.classList.add('d-none');
+      return;
+    }
+
+    try {
+      const customHeaders = document.getElementById('custom_headers') ? document.getElementById('custom_headers').value.trim() : '';
+      const res = await fetch('/api/fetch-feed-items?url=' + encodeURIComponent(url) + '&custom_headers=' + encodeURIComponent(customHeaders));
+      const data = await res.json();
+      if (data.error) {
+        errSpan.textContent = 'Error RSS: ' + data.error;
+        errSpan.classList.remove('d-none');
+      } else if (!data.items || data.items.length === 0) {
+        errSpan.textContent = 'No se encontraron elementos.';
+        errSpan.classList.remove('d-none');
+      } else {
+        realFeedItems = data.items;
+        selectEl.innerHTML = '';
+        realFeedItems.forEach((item, index) => {
+          const opt = document.createElement('option');
+          opt.value = index;
+          opt.textContent = item.title;
+          selectEl.appendChild(opt);
+        });
+        selectorDiv.classList.remove('d-none');
+        applyWizRealItem();
+      }
+    } catch (err) {
+      errSpan.textContent = 'Error de red: ' + err.message;
+      errSpan.classList.remove('d-none');
+    } finally {
+      spinner.classList.add('d-none');
+    }
+  }
+
+  function applyWizRealItem() {
+    const selectEl = document.getElementById('selWizRealItems');
+    const index = parseInt(selectEl.value);
+    if (isNaN(index) || !realFeedItems[index]) return;
+
+    const item = realFeedItems[index];
+    document.getElementById('wizTitle').value = item.title || '';
+    document.getElementById('wizContent').value = item.content || '';
+    document.getElementById('wizLink').value = item.link || '';
+    document.getElementById('wizGuid').value = item.guid || '';
+
+    updateWizAll();
+  }
+
+  function updateWizAll() {
+    updateWizTitleClean();
+    updateWizSizeExtract();
+    updateTelegramPreview();
+  }
+
+  function updateWizTitleClean() {
+    let title = document.getElementById('wizTitle').value;
+    const rmBrackets = document.getElementById('chkWizBrackets').checked;
+    const rmParens = document.getElementById('chkWizParens').checked;
+    const rmSymbol = document.getElementById('chkWizSymbol').checked;
+    const symbolVal = document.getElementById('txtWizSymbolVal').value;
+    const rmWord = document.getElementById('chkWizWord').checked;
+    const wordVal = document.getElementById('txtWizWordVal').value;
+
+    let patterns = [];
+
+    if (rmBrackets) {
+      patterns.push('\\[.*?\\]');
+      title = title.replace(/\[.*?\]/g, '');
+    }
+    if (rmParens) {
+      patterns.push('\\(.*?\\)');
+      title = title.replace(/\(.*?\)/g, '');
+    }
+    if (rmWord && wordVal) {
+      const escaped = wordVal.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      patterns.push('\\b' + escaped + '\\b');
+      title = title.replace(new RegExp('\\b' + escaped + '\\b', 'gi'), '');
+    }
+    if (rmSymbol && symbolVal) {
+      const escaped = symbolVal.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+      patterns.push(escaped + '.*');
+      title = title.replace(new RegExp(escaped + '.*', 'i'), '');
+    }
+
+    title = title.replace(/\s+/g, ' ').trim();
+
+    const doReplace = document.getElementById('chkWizReplace').checked;
+    const replaceFind = document.getElementById('txtWizReplaceFind').value;
+    const replaceWith = document.getElementById('txtWizReplaceWith').value;
+    
+    if (doReplace && replaceFind) {
+      try {
+        const subRx = new RegExp(replaceFind, 'gi');
+        title = title.replace(subRx, replaceWith);
+      } catch(e) {}
+    }
+
+    document.getElementById('wizCleanPreview').textContent = title || '(Vacío)';
+    document.getElementById('title_regex_clean').value = patterns.join('|');
+    document.getElementById('title_transform_regex').value = doReplace ? replaceFind : '';
+    document.getElementById('title_transform_replace').value = doReplace ? replaceWith : '';
+  }
+
+  function updateWizSizeExtract() {
+    const html = document.getElementById('wizContent').value;
+    const label = document.getElementById('wizExtractLabel').value.trim();
+    const format = document.getElementById('selWizExtractFormat').value;
+
+    if (!label) {
+      document.getElementById('wizExtractPreview').textContent = 'Palabra requerida';
+      document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
+      document.getElementById('size_regex_extract').value = '';
+      return;
+    }
+
+    const escapedLabel = label.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
+    let pattern = '';
+
+    if (format === 'standard') {
+      pattern = escapedLabel + '\\s*(?:<[^>]*>)?\\s*([\\d.]+\\s*(?:[KMGT]i?B|[KMGT]B))';
+    } else {
+      pattern = escapedLabel + '\\s*(?:<[^>]*>)?\\s*([\\d.]+\\s*[KMGT]iB)';
+    }
+
+    document.getElementById('size_regex_extract').value = pattern;
+
+    try {
+      const rx = new RegExp(pattern, 'i');
+      const match = rx.exec(html);
+      if (match && match[1]) {
+        document.getElementById('wizExtractPreview').textContent = match[1].trim();
+        document.getElementById('wizExtractPreviewBox').className = 'badge bg-success';
+      } else {
+        document.getElementById('wizExtractPreview').textContent = 'No encontrado';
+        document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
+      }
+    } catch (err) {
+      document.getElementById('wizExtractPreview').textContent = 'Error en patrón';
+      document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
+    }
+  }
+
+  function updateTelegramPreview() {
+    const title = document.getElementById('wizCleanPreview').textContent;
+    const size = document.getElementById('wizExtractPreview').textContent;
+    const sampleLink = document.getElementById('wizLink').value;
+    const sampleGuid = document.getElementById('wizGuid').value;
+    const hasSize = document.getElementById('wizExtractPreviewBox').classList.contains('bg-success');
+
+    let finalLink = sampleLink;
+    const useGuid = document.getElementById('link_use_guid').checked;
+    if (useGuid && sampleGuid) {
+      const prefix = document.getElementById('link_guid_prefix').value;
+      finalLink = (prefix || '').trim() + sampleGuid.trim();
+    }
+    if (!finalLink) finalLink = sampleLink;
+
+    const displayTitle = hasSize && size && size !== 'No encontrado'
+      ? `${title} (${size})`
+      : title;
+
+    const linkEl = document.getElementById('telegramLinkPreview');
+    linkEl.textContent = displayTitle;
+    linkEl.href = finalLink || '#';
+  }
+
+  function toggleGuidInput() {
+    const isChecked = document.getElementById('link_use_guid').checked;
+    const group = document.getElementById('guidPrefixGroup');
+    group.style.display = isChecked ? 'block' : 'none';
+  }
+
+  function autoDetectPrefix() {
+    const feedUrl = document.getElementById('url').value.trim();
+    if (!feedUrl) {
+       alert("Introduce primero la URL del feed");
+       return;
+    }
+    try {
+       const urlObj = new URL(feedUrl);
+       let base = urlObj.origin + urlObj.pathname;
+       if (base.includes("rss")) base = base.substring(0, base.lastIndexOf('/') + 1);
+       if (!base.endsWith("/")) base += "/";
+       document.getElementById('link_guid_prefix').value = base + "details.php?id=";
+       updateWizAll();
+    } catch(e) {
+       alert("No se pudo autodetectar el prefijo: " + e.message);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    toggleGuidInput();
+    updateWizAll();
+  });
+</script>
+{% endblock %}

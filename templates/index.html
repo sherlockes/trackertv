@@ -1,0 +1,3132 @@
+{% extends "base.html" %}
+{% block title %}{% if tab == 'libplex' %}Catálogo LibPlex — TrackerTV{% elif tab == 'missing' %}Nuevos Episodios Disponibles — TrackerTV{% elif tab == 'archive' %}Candidatos para Archivar — TrackerTV{% elif tab == 'seeding' %}Fallos de Sedeo — TrackerTV{% else %}Dashboard RSS — TrackerTV{% endif %}{% endblock %}
+
+{% block content %}
+
+{% if tab == 'libplex' %}
+<!-- ======================================================================= -->
+<!-- LIBPLEX CATALOG TAB VIEW                                                 -->
+<!-- ======================================================================= -->
+<div class="row g-3">
+  <!-- Full-Width LibPlex Container -->
+  <div class="col-12">
+    <!-- Server Connection Status Bar (Borderless Row) -->
+    <div id="plexServerStatusBar" class="mb-2 d-flex align-items-center justify-content-center flex-nowrap text-light text-nowrap overflow-x-auto" style="font-size: 0.78rem; -ms-overflow-style: none; scrollbar-width: none;">
+      <div id="plexServerStatusBadges" class="d-flex align-items-center justify-content-center gap-2 flex-nowrap flex-shrink-0 w-100">
+        <span class="text-muted small"><i class="bi bi-arrow-repeat spin me-1"></i>Cargando...</span>
+      </div>
+    </div>
+
+    <!-- Top Filter Controls (Line 1: Server & Type Buttons, Line 2: Search Bar) -->
+    <div class="mb-3">
+      <!-- Line 1: Server Toggle Button & Content Type Toggle Button (Side-by-Side on 1 line) -->
+      <div class="d-flex align-items-center gap-2 mb-2 flex-nowrap">
+        <!-- Server Toggle Button -->
+        <button 
+          class="btn btn-dark border border-secondary text-light flex-fill d-flex align-items-center justify-content-between px-3 py-2 text-nowrap" 
+          type="button" 
+          id="btnServerToggle" 
+          onclick="toggleServerFilter()"
+          style="min-width: 0;"
+        >
+          <span class="d-flex align-items-center gap-1 text-truncate me-1" style="font-size: 0.85rem;">
+            <i class="bi bi-hdd-network text-warning fs-6"></i>
+            <span id="selectedServerLabel">Todos</span>
+          </span>
+          <span class="badge bg-warning text-dark fw-bold px-2 py-1" id="serverCountBadge" style="font-size: 0.75rem;">-</span>
+        </button>
+
+        <!-- Content Type Toggle Button -->
+        <button 
+          class="btn btn-dark border border-secondary text-light flex-fill d-flex align-items-center justify-content-between px-3 py-2 text-nowrap" 
+          type="button" 
+          id="btnTypeToggle" 
+          onclick="toggleTypeFilter()"
+          style="min-width: 0;"
+        >
+          <span class="d-flex align-items-center gap-1 text-truncate me-1" style="font-size: 0.85rem;">
+            <i class="bi bi-film text-warning fs-6"></i>
+            <span id="selectedTypeLabel">Todo</span>
+          </span>
+          <span class="badge bg-warning text-dark fw-bold px-2 py-1" id="typeCountBadge" style="font-size: 0.75rem;">-</span>
+        </button>
+      </div>
+
+      <!-- Line 2: Search Input Box -->
+      <div class="input-group">
+        <span class="input-group-text bg-dark border-secondary text-warning"><i class="bi bi-search"></i></span>
+        <input 
+          type="text" 
+          id="libplexSearchInput" 
+          class="form-control bg-dark text-light border-secondary" 
+          placeholder="Busca por título de película, serie, o episodio..." 
+          oninput="handleLibplexSearchKey(event)"
+        >
+        <button class="btn btn-outline-secondary" type="button" onclick="clearLibplexSearch()"><i class="bi bi-x-lg"></i></button>
+      </div>
+    </div>
+
+    <!-- Left-Aligned Header Text (Shows date range on startup, total items found on search) -->
+    <div class="mb-3">
+      <div class="fw-semibold text-light" style="font-size: 0.9rem;" id="syncTimeLabel">Cargando novedades...</div>
+    </div>
+
+    <!-- Loading Skeleton Cards -->
+    <div id="libplexLoading" class="d-none my-3">
+      <div class="d-flex flex-column gap-2">
+        <div class="skeleton-card">
+          <div class="skeleton-left">
+            <div class="skeleton-circle"></div>
+            <div class="skeleton-lines">
+              <div class="skeleton-line-title"></div>
+              <div class="skeleton-line-sub"></div>
+            </div>
+          </div>
+          <div class="skeleton-badge"></div>
+        </div>
+        <div class="skeleton-card">
+          <div class="skeleton-left">
+            <div class="skeleton-circle"></div>
+            <div class="skeleton-lines">
+              <div class="skeleton-line-title"></div>
+              <div class="skeleton-line-sub"></div>
+            </div>
+          </div>
+          <div class="skeleton-badge"></div>
+        </div>
+        <div class="skeleton-card">
+          <div class="skeleton-left">
+            <div class="skeleton-circle"></div>
+            <div class="skeleton-lines">
+              <div class="skeleton-line-title"></div>
+              <div class="skeleton-line-sub"></div>
+            </div>
+          </div>
+          <div class="skeleton-badge"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Series View Container -->
+    <div id="viewSeries" class="libplex-view">
+      <div id="seriesGrid" class="series-grid"></div>
+      <div class="d-flex justify-content-between align-items-center mt-4" id="seriesPagination"></div>
+    </div>
+
+    <!-- Movies View Container -->
+    <div id="viewMovies" class="libplex-view d-none">
+      <div id="moviesGrid" class="series-grid"></div>
+      <div class="d-flex justify-content-between align-items-center mt-4" id="moviesPagination"></div>
+    </div>
+
+    <!-- Recent View Container -->
+    <div id="viewRecent" class="libplex-view d-none">
+      <div class="glass-card table-responsive p-3">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Tipo</th>
+              <th>Título / Serie</th>
+              <th>Temp/Ep</th>
+              <th>Emisión / Año</th>
+              <th>Servidor</th>
+              <th>Estado</th>
+            </tr>
+          </thead>
+          <tbody id="recentTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Recommendations View Container -->
+    <div id="viewRecommend" class="libplex-view d-none">
+      <div class="glass-card table-responsive p-3">
+        <table class="table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>Siguiente para ver</th>
+              <th>Información Episodio</th>
+              <th>Fecha Emisión</th>
+              <th>Duración</th>
+              <th>Servidor</th>
+            </tr>
+          </thead>
+          <tbody id="recommendTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Series Detail Modal -->
+<div class="modal fade" id="seriesDetailModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content glass-card border-0">
+      <div class="modal-header border-bottom border-secondary-subtle">
+        <div>
+          <h5 class="modal-title fw-bold text-warning" id="modalSeriesTitle">Cargando...</h5>
+          <small class="text-muted" id="modalSeriesYears"></small>
+        </div>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <!-- Progress bar -->
+        <div class="mb-4">
+          <div class="d-flex justify-content-between text-muted small mb-1">
+            <span>Progreso global: <strong id="modalSeriesProgressText" class="text-warning">0%</strong></span>
+            <span>Episodios vistos: <strong id="modalSeriesVistosText" class="text-light">0 / 0</strong></span>
+          </div>
+          <div class="progress-bar-wrap">
+            <div class="progress-bar-fill" id="modalSeriesProgressBar" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Season tabs -->
+        <ul class="nav nav-tabs border-secondary-subtle mb-3" id="modalSeasonTabs"></ul>
+
+        <!-- Episode list -->
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th style="width:70px">Episodio</th>
+                <th>Título</th>
+                <th>Fecha Emisión</th>
+                <th>Duración</th>
+                <th>Servidor</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="modalEpisodeTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+{% elif tab == 'missing' %}
+<!-- ======================================================================= -->
+<!-- NUEVOS EPISODIOS DISPONIBLES TAB VIEW                                   -->
+<!-- ======================================================================= -->
+<div class="row g-3">
+  <div class="col-12">
+    {% if missing_alerts and missing_alerts|length > 0 %}
+    
+    <!-- Desktop Table View (medium screens and up) -->
+    <div class="glass-card p-0 overflow-hidden shadow-lg d-none d-md-block">
+      <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0" id="missingTable">
+          <thead class="table-dark text-muted border-secondary">
+            <tr>
+              <th scope="col" class="ps-4">Serie</th>
+              <th scope="col">Capítulo</th>
+              <th scope="col">Trackers Disponibles</th>
+              <th scope="col" class="text-end pe-4">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for group in missing_alerts %}
+            <tr id="missing-row-{{ group.group_id }}">
+              <td class="ps-4 fw-bold text-light">
+                <i class="bi bi-tv text-warning me-2"></i>{{ group.title_serie }}
+              </td>
+              <td>
+                <span class="badge bg-dark border border-warning text-warning font-mono px-2 py-1 fs-6">
+                  {% if group.episodio and group.episodio > 0 %}
+                  T{{ "%02d"|format(group.temporada) }}E{{ "%02d"|format(group.episodio) }}
+                  {% else %}
+                  T{{ "%02d"|format(group.temporada) }} (Temp. Completa)
+                  {% endif %}
+                </span>
+              </td>
+              <td>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  {% for tr in group.trackers %}
+                  <a href="{{ tr.torrent_link }}" target="_blank" rel="noopener noreferrer" 
+                     class="btn btn-sm btn-outline-info d-inline-flex align-items-center gap-1" 
+                     title="[{{ tr.feed_name }}] {{ tr.torrent_title }}{% if tr.size_str and tr.size_str != '-' %} ({{ tr.size_str }}){% endif %}">
+                    <i class="bi bi-box-arrow-up-right"></i>
+                    <span>{{ tr.feed_acronym or tr.feed_name }}</span>
+                  </a>
+                  {% endfor %}
+                </div>
+              </td>
+              <td class="text-end pe-4">
+                <button onclick="dismissMissingGroup('{{ group.group_id }}', '{{ group.ids|join(',') }}')" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1" title="Eliminar y no volver a mostrar en futuros escaneos">
+                  <i class="bi bi-trash3"></i>
+                </button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Mobile Compact Card View (small screens only, exactly 2 lines, no horizontal scroll) -->
+    <div class="d-block d-md-none">
+      {% for group in missing_alerts %}
+      <div class="glass-card p-3 mb-3 border border-secondary-subtle shadow-sm" id="missing-card-{{ group.group_id }}">
+        <!-- Line 1: Serie Name (left) + Episode Badge (right) -->
+        <div class="d-flex justify-content-between align-items-center mb-2 flex-nowrap gap-2">
+          <div class="fw-bold text-light text-truncate" title="{{ group.title_serie }}">
+            <i class="bi bi-tv text-warning me-1"></i>{{ group.title_serie }}
+          </div>
+          <span class="badge bg-dark border border-warning text-warning font-mono px-2 py-1 text-nowrap" style="font-size: 0.75rem;">
+            {% if group.episodio and group.episodio > 0 %}
+              T{{ "%02d"|format(group.temporada) }}E{{ "%02d"|format(group.episodio) }}
+            {% else %}
+              T{{ "%02d"|format(group.temporada) }} (Completa)
+            {% endif %}
+          </span>
+        </div>
+
+        <!-- Line 2: Trackers & Action Button -->
+        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+          <div class="d-flex align-items-center gap-1 flex-wrap">
+            {% for tr in group.trackers %}
+            <a href="{{ tr.torrent_link }}" target="_blank" rel="noopener noreferrer" 
+               class="btn btn-sm btn-outline-info py-1 px-2 text-nowrap d-inline-flex align-items-center gap-1" 
+               style="font-size: 0.75rem;" 
+               title="[{{ tr.feed_name }}] {{ tr.torrent_title }}{% if tr.size_str and tr.size_str != '-' %} ({{ tr.size_str }}){% endif %}">
+              <i class="bi bi-box-arrow-up-right"></i>
+              <span>{{ tr.feed_acronym or tr.feed_name }}</span>
+            </a>
+            {% endfor %}
+          </div>
+          <button onclick="dismissMissingGroup('{{ group.group_id }}', '{{ group.ids|join(',') }}')" 
+                  class="btn btn-sm btn-outline-danger py-1 px-2 ms-auto d-inline-flex align-items-center gap-1" 
+                  style="font-size: 0.75rem;" 
+                  title="Eliminar y no volver a mostrar en futuros escaneos">
+            <i class="bi bi-trash3"></i>
+          </button>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% else %}
+    <div class="glass-card text-center py-5">
+      <div class="display-1 text-secondary mb-3"><i class="bi bi-check-circle-fill text-success"></i></div>
+      <h4 class="text-light fw-bold">¡Estás al día!</h4>
+      <p class="text-muted">No hay nuevos capítulos disponibles para descargar de las series registradas en tu catálogo.</p>
+    </div>
+    {% endif %}
+
+    <!-- Action Button below the list -->
+    <div class="d-flex justify-content-end align-items-center gap-2 mt-4">
+      <button class="btn btn-accent btn-sm d-flex align-items-center gap-2 shadow-sm" id="btnScanMissingNow" onclick="runMissingScanNow()">
+        <i class="bi bi-search" id="iconScanMissing"></i>
+        <span>Escanear ahora</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+
+{% elif tab == 'archive' %}
+<!-- ======================================================================= -->
+<!-- ARCHIVAR / ALMACENAMIENTO NAS (/video/) VIEW                            -->
+<!-- ======================================================================= -->
+<div class="row g-3">
+  <div class="col-12">
+    <!-- Server Selector Bar & Action Controls -->
+    <div class="glass-card archive-header-card p-2 p-md-3 mb-3 shadow-sm">
+      <div class="d-flex flex-nowrap flex-md-wrap align-items-center justify-content-between gap-2 gap-md-3 min-w-0">
+        <!-- Left: Server selection dropdown / toggle -->
+        <div class="d-flex align-items-center gap-2 flex-nowrap flex-md-wrap min-w-0 flex-grow-1 flex-md-grow-0">
+          <label class="fw-semibold text-light small mb-0 text-nowrap flex-shrink-0 archive-server-label"><i class="bi bi-hdd-network text-warning me-1"></i>Servidor<span class="d-none d-md-inline"> Plex</span>:</label>
+          <div class="dropdown min-w-0 flex-shrink-1">
+            <button class="btn btn-dark border border-secondary text-light dropdown-toggle d-flex align-items-center gap-2 px-2 px-md-3 py-1 archive-server-btn mw-100" 
+                    type="button" id="archiveServerDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+              <span id="currentServerIndicator" class="status-dot bg-secondary flex-shrink-0"></span>
+              <span id="currentServerName" class="fw-bold text-truncate">{{ selected_server_name }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-dark glass-modal shadow-lg border-secondary py-1" id="archiveServerMenu">
+              {% for srv in plex_servers_list %}
+              <li>
+                <button class="dropdown-item d-flex align-items-center justify-content-between gap-3 py-2 {% if srv.name == selected_server_name %}active{% endif %}" 
+                        onclick="switchArchiveServer('{{ srv.name }}')">
+                  <span class="d-flex align-items-center gap-2">
+                    <span class="status-dot {% if srv.online %}bg-success{% else %}bg-secondary{% endif %} server-dot-{{ srv.name }}"></span>
+                    <span class="fw-semibold">{{ srv.name }}</span>
+                  </span>
+                </button>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+
+          <!-- Last scan timestamp -->
+          <span class="text-muted small ms-md-2 d-none d-md-inline" id="archiveLastScanLabel">
+            <i class="bi bi-clock-history me-1"></i>Último escaneo: <span id="archiveLastScanTime">Cargando...</span>
+          </span>
+        </div>
+
+        <!-- Right: Action buttons -->
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <button class="btn btn-sm btn-outline-secondary d-none d-md-flex align-items-center gap-1" id="btnCopyAllPaths" onclick="copyAllCandidatePaths()" title="Copiar todas las rutas del Top 10 al portapapeles">
+            <i class="bi bi-clipboard"></i>
+            <span class="d-none d-sm-inline">Copiar rutas</span>
+          </button>
+          <button class="btn btn-sm btn-accent d-flex align-items-center gap-1 gap-md-2 shadow-sm text-nowrap archive-scan-btn" id="btnScanArchive" onclick="triggerArchiveScan()">
+            <i class="bi bi-arrow-repeat" id="iconScanArchive"></i>
+            <span>Escanear<span class="d-none d-md-inline"> ahora</span></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Summary Stats Bar (4 cards in 1 row on desktop, 4 compact lines on mobile) -->
+    <div class="row g-1 g-md-3 mb-3 archive-stats-row">
+      <!-- 1. Candidatos en /video/ -->
+      <div class="col-12 col-md-3">
+        <div class="stat-card archive-stat-card p-3">
+          <div class="stat-icon text-warning"><i class="bi bi-archive-fill"></i></div>
+          <div class="stat-value text-nowrap" id="statCandidatesCount">-</div>
+          <div class="stat-label">Candidatos en /video/</div>
+          <div class="small text-muted d-none d-md-block archive-stat-sub" id="statCandidatesSub">Vistos al 100%</div>
+        </div>
+      </div>
+      <!-- 2. Espacio a liberar (Top 10) -->
+      <div class="col-12 col-md-3">
+        <div class="stat-card archive-stat-card p-3">
+          <div class="stat-icon text-info"><i class="bi bi-hdd-fill"></i></div>
+          <div class="stat-value text-nowrap" id="statTop10Size">-</div>
+          <div class="stat-label">Espacio Top 10</div>
+          <div class="small text-muted d-none d-md-block archive-stat-sub" id="statTotalSizeSub">De - en total</div>
+        </div>
+      </div>
+      <!-- 3. Ya Archivados (Fuera de /video/) -->
+      <div class="col-12 col-md-3">
+        <div class="stat-card archive-stat-card p-3">
+          <div class="stat-icon text-success"><i class="bi bi-check2-circle"></i></div>
+          <div class="stat-value text-nowrap" id="statArchivedCount">-</div>
+          <div class="stat-label">Ya archivados</div>
+          <div class="small text-muted d-none d-md-block archive-stat-sub">Fuera de /video/ (NAS)</div>
+        </div>
+      </div>
+      <!-- 4. Criterio aplicado -->
+      <div class="col-12 col-md-3">
+        <div class="stat-card archive-stat-card p-3">
+          <div class="stat-icon text-primary"><i class="bi bi-hourglass-bottom"></i></div>
+          <div class="stat-value text-nowrap archive-stat-value-text">Más antiguos</div>
+          <div class="stat-label">Orden por adición</div>
+          <div class="small text-muted d-none d-md-block archive-stat-sub">Prioridad para mover</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter Buttons (Todos, Películas, Series, Ya Archivadas) -->
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <div class="btn-group archive-filter-group" role="group" aria-label="Filtro de tipo">
+        <button type="button" class="btn btn-sm btn-outline-primary active" id="btnFilterTodos" onclick="setArchiveFilter('todos')">
+          <i class="bi bi-collection-play me-1"></i> Todos <span class="badge bg-dark ms-1" id="badgeFilterTodos">10</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="btnFilterPelis" onclick="setArchiveFilter('pelicula')">
+          <i class="bi bi-film me-1"></i> Películas <span class="badge bg-dark ms-1" id="badgeFilterPelis">-</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="btnFilterSeries" onclick="setArchiveFilter('serie')">
+          <i class="bi bi-tv me-1"></i> <span id="archiveSeriesBtnLabel">Series Completas</span> <span class="badge bg-dark ms-1" id="badgeFilterSeries">-</span>
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnFilterArchivados" onclick="setArchiveFilter('archivados')">
+          <i class="bi bi-box-seam me-1"></i> Ya Archivadas <span class="badge bg-dark ms-1" id="badgeFilterArchivados">-</span>
+        </button>
+      </div>
+
+      <div class="archive-watched-bar d-flex align-items-center justify-content-between gap-2 flex-wrap">
+        <label class="archive-watched-toggle glass-card d-inline-flex align-items-center gap-2 mb-0 px-2 py-1" for="archiveUnwatchedCheck">
+          <input class="form-check-input m-0" type="checkbox" role="switch" id="archiveUnwatchedCheck" onchange="toggleArchiveWatched(this.checked)">
+          <span class="small fw-semibold text-light user-select-none" id="archiveWatchedCheckLabel">Mostrar no vistos</span>
+        </label>
+        <span class="badge bg-success-subtle text-success border border-success d-md-none" id="archiveWatchedModeBadge">Ya vistos</span>
+
+        <div class="text-muted small d-none d-md-flex align-items-center gap-1">
+          <i class="bi bi-info-circle"></i>
+          <span id="archiveFilterHint">Mostrando los candidatos más antiguos añadidos y ya vistos</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Alert Box for Offline / Errors -->
+    <div id="archiveAlertBox" class="d-none mb-3"></div>
+
+    <!-- Loading Skeleton -->
+    <div id="archiveLoading" class="my-3">
+      <div class="d-flex flex-column gap-2">
+        <div class="skeleton-card"><div class="skeleton-left"><div class="skeleton-circle"></div><div class="skeleton-lines"><div class="skeleton-line-title"></div><div class="skeleton-line-sub"></div></div></div><div class="skeleton-badge"></div></div>
+        <div class="skeleton-card"><div class="skeleton-left"><div class="skeleton-circle"></div><div class="skeleton-lines"><div class="skeleton-line-title"></div><div class="skeleton-line-sub"></div></div></div><div class="skeleton-badge"></div></div>
+        <div class="skeleton-card"><div class="skeleton-left"><div class="skeleton-circle"></div><div class="skeleton-lines"><div class="skeleton-line-title"></div><div class="skeleton-line-sub"></div></div></div><div class="skeleton-badge"></div></div>
+      </div>
+    </div>
+
+    <!-- Candidate List Container -->
+    <div id="archiveCandidatesContainer" class="d-flex flex-column gap-2"></div>
+
+    <!-- Empty State -->
+    <div id="archiveEmptyState" class="glass-card text-center py-5 d-none">
+      <div class="display-1 text-secondary mb-3"><i class="bi bi-check-circle-fill text-success"></i></div>
+      <h4 class="text-light fw-bold" id="archiveEmptyTitle">¡Sin candidatos pendientes!</h4>
+      <p class="text-muted" id="archiveEmptyDesc">No se han encontrado películas o series completas vistas en la carpeta /video/ para archivar.</p>
+    </div>
+  </div>
+</div>
+
+
+{% elif tab == 'seeding' %}
+<!-- ======================================================================= -->
+<!-- SEEDING / LISTADO DE ARCHIVOS COMPARTIDOS Y FALLOS EN QBITTORRENT       -->
+<!-- ======================================================================= -->
+<div class="row g-3">
+  <div class="col-12">
+    <!-- Server Status & Action Bar -->
+    <div class="glass-card p-2.5 p-sm-3 mb-3 shadow-sm">
+      <!-- Line 1: qBittorrent label + IP/Host in the SAME line -->
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2">
+          <label class="fw-semibold text-light small m-0 d-inline-flex align-items-center">
+            <i class="bi bi-cloud-arrow-up-fill text-warning me-1.5"></i>qBittorrent:
+          </label>
+          <div class="d-inline-flex align-items-center gap-1.5 bg-dark px-2.5 py-1 rounded border border-secondary text-light">
+            <span id="seedingStatusDot" class="status-dot bg-secondary"></span>
+            <span class="fw-bold font-mono small" id="seedingHostLabel">Cargando...</span>
+            <span class="text-muted small border-start border-secondary ps-2 ms-1 d-none d-md-inline" id="seedingServerSpeeds">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Line 2: Última actualización (izq) y Botón de actualizar (der) -->
+      <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top border-secondary-subtle">
+        <span class="text-muted small d-inline-flex align-items-center" id="seedingLastScanLabel">
+          <i class="bi bi-clock-history me-1.5 text-warning"></i><span id="seedingLastScanTime">Cargando...</span>
+        </span>
+        <button class="btn btn-sm btn-accent py-1 px-3 d-flex align-items-center gap-1.5 shadow-sm" id="btnRefreshSeeding" onclick="triggerSeedingRefresh()">
+          <i class="bi bi-arrow-repeat" id="iconRefreshSeeding"></i>
+          <span>Actualizar</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Buttons & Search Input -->
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <div class="btn-group seeding-btn-group" role="group" aria-label="Filtro de archivos compartidos">
+        <button type="button" class="btn btn-outline-warning active seeding-tab-btn" id="btnSeedingFilterAll" onclick="setSeedingFilter('all')">
+          <i class="bi bi-collection-play seeding-tab-icon"></i>
+          <span class="seeding-tab-label">Todos</span>
+          <span class="badge bg-dark seeding-tab-count" id="badgeSeedingAll">-</span>
+        </button>
+        <button type="button" class="btn btn-outline-danger seeding-tab-btn" id="btnSeedingFilterErrors" onclick="setSeedingFilter('errors')">
+          <i class="bi bi-exclamation-octagon seeding-tab-icon"></i>
+          <span class="seeding-tab-label">Con Fallos</span>
+          <span class="badge bg-dark seeding-tab-count" id="badgeSeedingErrors">-</span>
+        </button>
+        <button type="button" class="btn btn-outline-success seeding-tab-btn" id="btnSeedingFilterActive" onclick="setSeedingFilter('active')">
+          <i class="bi bi-arrow-up-circle seeding-tab-icon"></i>
+          <span class="seeding-tab-label">Sedeando</span>
+          <span class="badge bg-dark seeding-tab-count" id="badgeSeedingActive">-</span>
+        </button>
+        <button type="button" class="btn btn-outline-info seeding-tab-btn" id="btnSeedingFilterStalled" onclick="setSeedingFilter('stalled')">
+          <i class="bi bi-pause-circle seeding-tab-icon"></i>
+          <span class="seeding-tab-label">Pausados / Cola</span>
+          <span class="badge bg-dark seeding-tab-count" id="badgeSeedingStalled">-</span>
+        </button>
+      </div>
+
+      <!-- Quick Search & Sort Controls -->
+      <div class="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0 justify-content-end">
+        <!-- Sort selector -->
+        <div class="input-group input-group-sm" style="max-width: 200px;">
+          <span class="input-group-text bg-dark border-secondary text-muted"><i class="bi bi-sort-down"></i></span>
+          <select class="form-select form-select-sm bg-dark text-light border-secondary" id="seedingSortSelect" onchange="handleSeedingSortChange(this.value)">
+            <option value="errors_first">Fallos primero</option>
+            <option value="tracker_asc">Tracker (A → Z)</option>
+            <option value="tracker_desc">Tracker (Z → A)</option>
+            <option value="name_asc">Nombre (A → Z)</option>
+            <option value="name_desc">Nombre (Z → A)</option>
+            <option value="size_desc">Tamaño (Mayor)</option>
+            <option value="size_asc">Tamaño (Menor)</option>
+            <option value="ratio_desc">Ratio (Mayor)</option>
+            <option value="upspeed_desc">Velocidad subida</option>
+          </select>
+        </div>
+
+        <!-- Quick Search Input -->
+        <div class="input-group seeding-search-group" style="max-width: 260px;">
+          <span class="input-group-text bg-dark border-secondary text-warning"><i class="bi bi-search"></i></span>
+          <input 
+            type="text" 
+            id="seedingSearchInput" 
+            class="form-control form-control-sm bg-dark text-light border-secondary" 
+            placeholder="Filtrar por nombre o tracker..." 
+            oninput="handleSeedingSearch(event)"
+          >
+          <button class="btn btn-sm btn-outline-secondary" type="button" onclick="clearSeedingSearch()"><i class="bi bi-x-lg"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error sub-category pills (visible if filtering errors or torrents have errors) -->
+    <div id="seedingErrorSubfilters" class="d-none mb-3 d-flex align-items-center gap-1 flex-wrap">
+      <span class="text-muted small me-1">Tipo de fallo:</span>
+      <button type="button" class="btn btn-xs btn-outline-secondary active py-0 px-2" style="font-size: 0.75rem;" id="subfilter_err_all" onclick="setErrorSubfilter('all')">Todos los fallos</button>
+      <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" style="font-size: 0.75rem;" id="subfilter_err_unregistered" onclick="setErrorSubfilter('unregistered')">No Registrados (<span id="subcount_unregistered">0</span>)</button>
+      <button type="button" class="btn btn-xs btn-outline-warning py-0 px-2" style="font-size: 0.75rem;" id="subfilter_err_deleted" onclick="setErrorSubfilter('deleted')">Eliminados (<span id="subcount_deleted">0</span>)</button>
+      <button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" style="font-size: 0.75rem;" id="subfilter_err_missing" onclick="setErrorSubfilter('missing_files')">Faltan archivos (<span id="subcount_missing">0</span>)</button>
+      <button type="button" class="btn btn-xs btn-outline-info py-0 px-2" style="font-size: 0.75rem;" id="subfilter_err_connection" onclick="setErrorSubfilter('connection')">Red/HTTP (<span id="subcount_connection">0</span>)</button>
+    </div>
+
+    <!-- Alert Box for Configuration or Network Errors -->
+    <div id="seedingAlertBox" class="d-none mb-3"></div>
+
+    <!-- Loading Skeleton -->
+    <div id="seedingLoading" class="my-3">
+      <div class="glass-card p-4 text-center">
+        <div class="spinner-border text-warning mb-2" role="status"></div>
+        <div class="text-muted small">Cargando torrents y verificando estado de trackers en qBittorrent...</div>
+      </div>
+    </div>
+
+    <!-- Seeding Content Container (Desktop Table + Mobile Cards) -->
+    <div id="seedingContent" class="d-none">
+      <!-- Desktop Table View (>= 768px) -->
+      <div id="seedingTableWrapper" class="glass-card table-responsive p-0 shadow-sm d-none d-md-block mb-3">
+        <table class="table table-dark table-hover align-middle mb-0 seeding-compact-table" id="seedingTable">
+          <thead class="text-muted border-secondary">
+            <tr>
+              <th style="width: 110px;" class="sortable-header" onclick="toggleSortColumn('state')">
+                Estado <span id="sort_icon_state"></span>
+              </th>
+              <th class="sortable-header" onclick="toggleSortColumn('name')">
+                Nombre del Archivo / Torrent <span id="sort_icon_name"></span>
+              </th>
+              <th style="width: 170px;" class="sortable-header" onclick="toggleSortColumn('tracker')">
+                Tracker <span id="sort_icon_tracker"></span>
+              </th>
+              <th style="width: 95px;" class="sortable-header text-end" onclick="toggleSortColumn('size')">
+                Tamaño <span id="sort_icon_size"></span>
+              </th>
+              <th style="width: 75px;" class="sortable-header text-end" onclick="toggleSortColumn('ratio')">
+                Ratio <span id="sort_icon_ratio"></span>
+              </th>
+              <th style="width: 120px;" class="sortable-header text-end" onclick="toggleSortColumn('upspeed')">
+                Subida <span id="sort_icon_upspeed"></span>
+              </th>
+              <th style="width: 70px;" class="text-center"></th>
+            </tr>
+          </thead>
+          <tbody id="seedingTableBody">
+            <!-- Rendered dynamically by JS -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile List View (< 768px: 2 lines per torrent, no horizontal scroll) -->
+      <div id="seedingMobileWrapper" class="d-block d-md-none mb-3">
+        <!-- Rendered dynamically by JS -->
+      </div>
+    </div>
+
+    <!-- Empty State -->
+    <div id="seedingEmptyState" class="glass-card text-center py-5 d-none">
+      <div class="display-1 text-secondary mb-3"><i class="bi bi-check-circle-fill text-success"></i></div>
+      <h4 class="text-light fw-bold" id="seedingEmptyTitle">¡Sin fallos de sedeo activos!</h4>
+      <p class="text-muted" id="seedingEmptyDesc">qBittorrent no registra ningún fallo de tracker ni torrents con problemas en este momento.</p>
+    </div>
+
+    <!-- Modal confirmación eliminar sedeo (sin borrar archivo) -->
+    <div class="modal fade" id="deleteSeedingModal" tabindex="-1" aria-labelledby="deleteSeedingModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content glass-modal border border-secondary-subtle">
+          <div class="modal-header border-bottom border-secondary-subtle">
+            <h5 class="modal-title text-danger d-flex align-items-center gap-2" id="deleteSeedingModalLabel">
+              <i class="bi bi-trash3"></i> Eliminar sedeo
+            </h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-light mb-2">¿Deseas dejar de compartir este elemento en qBittorrent?</p>
+            <div class="p-2.5 rounded bg-dark border border-secondary font-mono small text-break text-light mb-3" id="deleteSeedingTorrentName"></div>
+            <div class="alert alert-success d-flex align-items-center gap-2 py-2 px-3 mb-0" style="font-size: 0.85rem;">
+              <i class="bi bi-shield-check fs-5 text-success flex-shrink-0"></i>
+              <span><strong>El archivo físico NO se borrará</strong> del disco. Solo se eliminará de qBittorrent para dejar de intentar compartirlo.</span>
+            </div>
+          </div>
+          <div class="modal-footer border-top border-secondary-subtle">
+            <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+            <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1.5" id="btnConfirmDeleteSeeding" onclick="executeDeleteSeedingTorrent()">
+              <i class="bi bi-trash3" id="iconConfirmDeleteSeeding"></i>
+              <span id="textConfirmDeleteSeeding">Eliminar sedeo</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% else %}
+<!-- ======================================================================= -->
+<!-- RSS TRACKER DASHBOARD VIEW                                               -->
+<!-- ======================================================================= -->
+
+<!-- Stats Bar (4 cards in 1 single line on Mobile & PC) -->
+<div class="row g-1 g-md-3 mb-4 align-items-stretch">
+  <!-- 1. Active / Total Feeds -->
+  <div class="col-3">
+    <div class="stat-card">
+      <div class="stat-icon text-info"><i class="bi bi-rss"></i></div>
+      <div class="stat-value text-nowrap">{{ stats.active }} / {{ stats.total }}</div>
+      <div class="stat-label">{{ i18n.dashboard.stat_active_total }}</div>
+    </div>
+  </div>
+  <!-- 2. Errors -->
+  <div class="col-3">
+    <div class="stat-card">
+      <div class="stat-icon text-danger"><i class="bi bi-exclamation-triangle"></i></div>
+      <div class="stat-value text-nowrap">{{ stats.error }}</div>
+      <div class="stat-label">{{ i18n.dashboard.stat_errors }}</div>
+    </div>
+  </div>
+  <!-- 3. Items / Archive -->
+  <div class="col-3">
+    <div class="stat-card">
+      <div class="stat-icon text-primary"><i class="bi bi-archive"></i></div>
+      <div class="stat-value text-nowrap">{{ stats.archive_value }}</div>
+      <div class="stat-label">{{ i18n.dashboard.stat_items_archive }}</div>
+    </div>
+  </div>
+  <!-- 4. Next Run & Global Run Button -->
+  <div class="col-3">
+    <div class="stat-card">
+      <div class="stat-icon">
+        <button id="btnRunAllGlobal" class="btn btn-accent btn-sm px-1.5 px-md-3 py-0.5 py-md-1 shadow-sm d-inline-flex align-items-center justify-content-center gap-1" onclick="runAllFeeds()" title="{{ i18n.dashboard.run_all_title }}">
+          <i id="iconRunAllGlobal" class="bi bi-play-fill"></i>
+          <span class="d-none d-sm-inline">{{ i18n.dashboard.run_now }}</span>
+        </button>
+      </div>
+      <div class="stat-value text-nowrap">{{ next_run }}</div>
+      <div class="stat-label">{{ i18n.dashboard.next_run }}</div>
+    </div>
+  </div>
+</div>
+
+{% if not feeds %}
+<div class="glass-card text-center py-5">
+  <i class="bi bi-inbox display-3 text-muted"></i>
+  <p class="mt-3 text-muted">{{ i18n.dashboard.no_feeds }}<br>
+    <a href="/feeds/new" class="text-warning fw-bold">{{ i18n.dashboard.add_first }}</a>.
+  </p>
+</div>
+{% else %}
+<div class="row g-4">
+  <!-- Feeds Table (Left Column) -->
+  <div class="col-xl-8 col-lg-12">
+    <div class="glass-card h-100">
+      <div class="px-3 py-2 border-bottom border-dark-subtle d-flex justify-content-between align-items-center" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#feedsCollapse" aria-expanded="false">
+        <h6 class="mb-0 section-label text-light">
+          <i class="bi bi-list-ul text-warning me-2"></i>{{ i18n.dashboard.feeds_title }}
+        </h6>
+        <i class="bi bi-chevron-down text-muted small chevron-toggle"></i>
+      </div>
+      <div id="feedsCollapse" class="collapse">
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th style="width:2.5rem"></th>
+                <th>{{ i18n.dashboard.table_name }}</th>
+                <th class="d-none d-lg-table-cell">{{ i18n.dashboard.table_last_item }}</th>
+                <th class="d-none d-lg-table-cell">{{ i18n.dashboard.table_last_run }}</th>
+                <th class="d-none d-xl-table-cell">{{ i18n.dashboard.table_status }}</th>
+                <th class="text-end">{{ i18n.dashboard.table_actions }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for feed in feeds %}
+              <tr class="feed-row {% if not feed.enabled %}opacity-50{% endif %}">
+                <td>
+                  <span class="status-dot {% if feed.enabled %}dot-on{% else %}dot-off{% endif %}"
+                        title="{{ i18n.dashboard.status_active if feed.enabled else i18n.dashboard.status_inactive }}"></span>
+                </td>
+                <td>
+                  <div class="fw-semibold text-light">{{ feed.name }} {% if feed.acronym %}<span class="badge bg-secondary ms-1" style="font-size: 0.65rem;">{{ feed.acronym }}</span>{% endif %}</div>
+                  <small class="text-muted text-truncate d-block" style="max-width:260px">{{ feed.url }}</small>
+                  {% if feed.last_error %}
+                  <small class="text-danger">
+                    <i class="bi bi-exclamation-circle me-1"></i>{{ feed.last_error[:80] }}…
+                  </small>
+                  {% endif %}
+                </td>
+                <td class="d-none d-lg-table-cell text-muted small">{{ feed.last_pub_date | fmt_dt }}</td>
+                <td class="d-none d-lg-table-cell text-muted small">{{ feed.last_run | fmt_dt }}</td>
+                <td class="d-none d-xl-table-cell">
+                  {% if feed.consecutive_errors >= 3 %}
+                    <span class="badge bg-danger"><i class="bi bi-x-octagon me-1"></i>Error x{{ feed.consecutive_errors }}</span>
+                  {% elif feed.consecutive_errors > 0 %}
+                    <span class="badge bg-warning text-dark"><i class="bi bi-exclamation me-1"></i>{{ i18n.dashboard.status_warning }} x{{ feed.consecutive_errors }}</span>
+                  {% elif feed.enabled %}
+                    <span class="badge bg-success"><i class="bi bi-check2 me-1"></i>OK</span>
+                  {% else %}
+                    <span class="badge bg-secondary">{{ i18n.dashboard.status_disabled }}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">
+                  <div class="d-flex gap-1 justify-content-end" id="actions-{{ feed.id }}">
+                    <a href="/feeds/{{ feed.id }}/edit" class="btn btn-action btn-edit" title="{{ i18n.dashboard.action_edit }}">
+                      <i class="bi bi-pencil"></i>
+                    </a>
+                    <button class="btn btn-action btn-run" title="{{ i18n.dashboard.action_run }}" onclick="runFeedNow({{ feed.id }})">
+                      <i class="bi bi-play-fill icon-run"></i>
+                    </button>
+                    <button class="btn btn-action btn-delete" title="{{ i18n.dashboard.action_delete }}"
+                            onclick="confirmDelete({{ feed.id }}, '{{ feed.name | e }}')">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekly Activity Chart (Right Column) -->
+  <div class="col-xl-4 col-lg-12">
+    <div class="glass-card h-100">
+      <div class="px-3 py-2 border-bottom border-dark-subtle d-flex justify-content-between align-items-center" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#chartCollapse" aria-expanded="false">
+        <h6 class="mb-0 section-label text-light">
+          <i class="bi bi-activity text-warning me-2"></i>{{ i18n.dashboard.weekly_activity }}
+        </h6>
+        <i class="bi bi-chevron-down text-muted small chevron-toggle"></i>
+      </div>
+      <div id="chartCollapse" class="collapse">
+        <div class="p-3">
+          <div style="position: relative; height: 180px; width: 100%;">
+            <canvas id="weeklyChart"></canvas>
+          </div>
+          <!-- Aggregate stats below chart -->
+          <div class="d-flex justify-content-between border-top border-secondary-subtle mt-3 pt-3 text-center">
+            <div class="flex-grow-1">
+              <div class="text-muted mb-1 small uppercase">{{ i18n.dashboard.stat_period_day }}</div>
+              <div class="fw-bold text-light fs-5" title="{{ stats.sent_day }}">{{ stats.sent_day | format_k }}</div>
+            </div>
+            <div class="flex-grow-1 border-start border-secondary-subtle">
+              <div class="text-muted mb-1 small uppercase">{{ i18n.dashboard.stat_period_month }}</div>
+              <div class="fw-bold text-light fs-5" title="{{ stats.sent_month }}">{{ stats.sent_month | format_k }}</div>
+            </div>
+            <div class="flex-grow-1 border-start border-secondary-subtle">
+              <div class="text-muted mb-1 small uppercase">{{ i18n.dashboard.stat_period_year }}</div>
+              <div class="fw-bold text-light fs-5" title="{{ stats.sent_year }}">{{ stats.sent_year | format_k }}</div>
+            </div>
+            <div class="flex-grow-1 border-start border-secondary-subtle">
+              <div class="text-muted mb-1 small uppercase">{{ i18n.dashboard.stat_period_total }}</div>
+              <div class="fw-bold text-light fs-5" title="{{ stats.total_items }}">{{ stats.total_items | format_k }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if archive_count and archive_count > 0 %}
+<!-- Buscador de Archivo / Historical Series Finder -->
+<div class="row g-4 mt-2">
+  <div class="col-12">
+    <div class="glass-card overflow-hidden">
+      <div class="px-3 py-2 border-bottom border-dark-subtle d-flex justify-content-between align-items-center" style="cursor: pointer;" data-bs-toggle="collapse" data-bs-target="#finderCollapse" aria-expanded="false">
+        <h6 class="mb-0 section-label text-light">
+          <i class="bi bi-search-heart text-warning me-2"></i>{{ i18n.dashboard.series_finder_title }} ({{ archive_count }})
+        </h6>
+        <i class="bi bi-chevron-down text-muted small chevron-toggle"></i>
+      </div>
+      <div id="finderCollapse" class="collapse">
+        <div class="p-3">
+          <div class="row g-3">
+            <div class="col-md-10 position-relative">
+              <label for="seriesSearchInput" class="form-label text-muted small mb-1">{{ i18n.dashboard.series_finder_select_series }}</label>
+              <div class="input-group">
+                <span class="input-group-text bg-black bg-opacity-25 text-muted border-secondary"><i class="bi bi-search"></i></span>
+                <input type="text" id="seriesSearchInput" class="form-control" placeholder="{{ i18n.dashboard.series_finder_search_placeholder }}" autocomplete="off" />
+              </div>
+              <div id="seriesSearchResults" class="list-group position-absolute w-100 shadow-lg mt-1 overflow-y-auto" style="max-height: 250px; z-index: 1000; display: none;"></div>
+            </div>
+            <div class="col-md-2 d-flex align-items-end">
+              <button id="btnClearFinder" class="btn btn-outline-secondary w-100 py-2" type="button">
+                <i class="bi bi-x-circle me-1"></i>{{ i18n.dashboard.history_clear }}
+              </button>
+            </div>
+          </div>
+
+          <div id="finderEpisodesContainer" class="mt-4" style="display: none;">
+            <h6 class="border-bottom border-secondary pb-2 text-warning font-semibold">
+              <i class="bi bi-list-stars me-1"></i><span id="finderTitleText"></span>
+            </h6>
+            <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+              <table class="table table-sm align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th style="width: 15%">Origen RSS</th>
+                    <th style="width: 55%">{{ i18n.dashboard.table_name }}</th>
+                    <th style="width: 15%">Origen</th>
+                    <th style="width: 15%" class="text-end">Enlace</th>
+                  </tr>
+                </thead>
+                <tbody id="finderEpisodesBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="finderPromptMessage" class="text-center text-muted py-4 small">
+            <i class="bi bi-info-circle me-2"></i>{{ i18n.dashboard.series_finder_select_prompt }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Recent Items Table (Full Width Row) -->
+<div class="row g-4 mt-2" id="items-list">
+  <div class="col-12">
+    <div class="glass-card overflow-hidden">
+      <div class="px-3 py-2 border-bottom border-dark-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h6 class="mb-0 section-label text-light">
+          <i class="bi bi-journal-text text-warning me-2"></i>
+          {% if q %}
+             Últimos elementos: <span class="text-warning mx-1">"{{ q }}"</span> ({{ recent_items|length }})
+          {% else %}
+             Últimos elementos <span class="text-muted ms-2 fw-normal">({{ stats.total_items }} / {{ global_cfg.get('history_limit_total', '10000') }})</span>
+          {% endif %}
+        </h6>
+        <form method="GET" action="/#items-list" class="d-flex gap-0" style="max-width: 320px;">
+          <div class="input-group input-group-sm">
+            <input type="hidden" name="tab" value="rss">
+            <input type="text" class="form-control form-control-sm bg-black bg-opacity-25 text-white border-secondary"
+                   name="q" value="{{ q }}" placeholder="{{ i18n.dashboard.history_filter_placeholder }}" />
+            {% if q %}
+              <a href="/?tab=rss#items-list" class="btn btn-sm btn-outline-secondary text-white" title="{{ i18n.dashboard.history_clear }}">
+                <i class="bi bi-x-lg"></i>
+              </a>
+            {% endif %}
+            <button class="btn btn-accent btn-sm px-3" type="submit">
+              {{ i18n.dashboard.history_search }}
+            </button>
+          </div>
+        </form>
+      </div>
+      <div class="table-responsive" style="max-height: 600px; overflow-y: auto;">
+        <table class="table table-sm align-middle mb-0" style="font-size: 0.85rem;">
+          <tbody>
+            {% if not recent_items %}
+            <tr>
+              <td class="text-center text-muted py-4">
+                <i class="bi bi-inbox-fill me-2 opacity-50"></i>{{ i18n.dashboard.history_empty }}
+              </td>
+            </tr>
+            {% endif %}
+            {% for item, feed_name, acronym in recent_items %}
+            <tr class="feed-row" style="border-bottom: 1px solid rgba(255,255,255,0.03);">
+              <td class="py-1 ps-3">
+                <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-warning fw-medium" title="{{ item.link }}" style="display: block; padding: 4px 0;">
+                  <span class="{% if item.sent_at >= last_day %}text-success fw-bold{% else %}text-muted opacity-75{% endif %}">{{ acronym or feed_name }}</span> - {{ item.title or item.link }}
+                </a>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content glass-modal">
+      <div class="modal-header border-0">
+        <h5 class="modal-title text-danger"><i class="bi bi-trash me-2"></i>{{ i18n.dashboard.delete_modal_title }}</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        {{ i18n.dashboard.delete_modal_confirm }} <strong id="deleteFeedName"></strong>?
+        <p class="text-muted small mt-2 mb-0">{{ i18n.dashboard.delete_modal_warning }}</p>
+      </div>
+      <div class="modal-footer border-0">
+        <button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ i18n.dashboard.delete_modal_cancel }}</button>
+        <form id="deleteForm" method="post">
+          <button type="submit" class="btn btn-danger btn-sm">{{ i18n.dashboard.action_delete }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  let currentLibplexPage = 1;
+  let currentLibplexType = '';
+  let currentLibplexSubtabName = 'series';
+
+  document.addEventListener('DOMContentLoaded', () => {
+    {% if tab == 'libplex' %}
+      initLibplex();
+    {% elif tab == 'archive' %}
+      initArchiveView();
+    {% elif tab == 'seeding' %}
+      initSeedingView();
+    {% else %}
+      initRssDashboard();
+    {% endif %}
+  });
+
+  let weeklyChartInstance = null;
+
+  function initRssDashboard() {
+    initSeriesFinder();
+
+    const chartEl = document.getElementById('chartCollapse');
+    if (chartEl) {
+      chartEl.addEventListener('shown.bs.collapse', () => {
+        if (!weeklyChartInstance) {
+          initWeeklyChart();
+        }
+      });
+    }
+  }
+
+  function confirmDelete(id, name) {
+    document.getElementById('deleteFeedName').textContent = name;
+    document.getElementById('deleteForm').action = `/feeds/${id}/delete`;
+    new bootstrap.Modal(document.getElementById('deleteModal')).show();
+  }
+
+  async function runFeedNow(feedId) {
+    const container = document.getElementById(`actions-${feedId}`);
+    if (!container) return;
+
+    const btnEdit = container.querySelector('.btn-edit');
+    const btnRun = container.querySelector('.btn-run');
+    const btnDelete = container.querySelector('.btn-delete');
+    const iconRun = container.querySelector('.icon-run');
+
+    if (btnEdit) btnEdit.classList.add('disabled');
+    if (btnDelete) btnDelete.disabled = true;
+    if (btnRun) btnRun.disabled = true;
+    if (iconRun) iconRun.className = 'bi bi-hourglass-split spinner-spin';
+
+    try {
+      const resp = await fetch(`/feeds/${feedId}/run`, { method: 'POST' });
+      if (resp.ok) {
+        window.location.reload();
+      } else {
+        alert('Error ejecutando feed');
+        if (btnEdit) btnEdit.classList.remove('disabled');
+        if (btnDelete) btnDelete.disabled = false;
+        if (btnRun) btnRun.disabled = false;
+        if (iconRun) iconRun.className = 'bi bi-play-fill icon-run';
+      }
+    } catch (err) {
+      alert('Error de red al ejecutar feed');
+      if (btnEdit) btnEdit.classList.remove('disabled');
+      if (btnDelete) btnDelete.disabled = false;
+      if (btnRun) btnRun.disabled = false;
+      if (iconRun) iconRun.className = 'bi bi-play-fill icon-run';
+    }
+  }
+
+  async function runAllFeeds() {
+    const btn = document.getElementById('btnRunAllGlobal');
+    const icon = document.getElementById('iconRunAllGlobal');
+    if (!btn) return;
+
+    btn.disabled = true;
+    const oldClass = icon.className;
+    icon.className = 'bi bi-hourglass-split spinner-spin';
+
+    try {
+      const resp = await fetch('/feeds/run-all', { method: 'POST' });
+      if (resp.ok) {
+        window.location.reload();
+      } else {
+        alert('Error ejecutando comprobación global');
+        btn.disabled = false;
+        icon.className = oldClass;
+      }
+    } catch (e) {
+      alert('Error de red en comprobación global');
+      btn.disabled = false;
+      icon.className = oldClass;
+    }
+  }
+
+  function initWeeklyChart() {
+    const ctx = document.getElementById('weeklyChart');
+    if (!ctx) return;
+
+    if (weeklyChartInstance) {
+      weeklyChartInstance.destroy();
+    }
+
+    const rawData = {{ stats.chart_data | tojson | safe if stats and stats.chart_data else '[]' }};
+    const labels = rawData.map(item => item.month || item.day);
+    const data = rawData.map(item => item.count);
+
+    // Calculate monthly average (using active months with data)
+    const activeData = data.filter(val => val > 0);
+    const avgVal = {{ stats.avg_monthly | default(0) }} || (activeData.length
+      ? Math.round(activeData.reduce((a, b) => a + b, 0) / activeData.length)
+      : 0);
+    const avgLineData = data.map(() => avgVal);
+
+    weeklyChartInstance = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            type: 'bar',
+            label: '{{ i18n.dashboard.chart_label_monthly | default("Volumen mensual") }}',
+            data: data,
+            backgroundColor: 'rgba(245, 158, 11, 0.35)',
+            borderColor: 'rgba(245, 158, 11, 0.8)',
+            borderWidth: 1,
+            borderRadius: 4,
+            maxBarThickness: 16,
+            order: 2
+          },
+          {
+            type: 'line',
+            label: '{{ i18n.dashboard.chart_label_average | default("Media mensual") }}',
+            data: avgLineData,
+            borderColor: '#38bdf8',
+            backgroundColor: 'transparent',
+            borderWidth: 2,
+            borderDash: [5, 5],
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            fill: false,
+            tension: 0,
+            order: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: function(ctx) {
+                const label = ctx.dataset.label || '';
+                const val = ctx.parsed.y;
+                return label + ': ' + val.toLocaleString();
+              }
+            }
+          }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { size: 10 } } },
+          y: {
+            grid: { color: 'rgba(255, 255, 255, 0.05)' },
+            ticks: {
+              color: '#94a3b8',
+              font: { size: 10 },
+              callback: function(val) {
+                return val >= 1000 ? (val / 1000).toFixed(val % 1000 === 0 ? 0 : 1) + 'k' : val;
+              }
+            },
+            min: 0
+          }
+        }
+      }
+    });
+  }
+
+  function initSeriesFinder() {
+    const input = document.getElementById('seriesSearchInput');
+    const resultsBox = document.getElementById('seriesSearchResults');
+    const btnClear = document.getElementById('btnClearFinder');
+    const epsContainer = document.getElementById('finderEpisodesContainer');
+    const promptMsg = document.getElementById('finderPromptMessage');
+
+    if (!input) return;
+
+    let timer;
+    input.addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      if (q.length < 2) {
+        resultsBox.style.display = 'none';
+        return;
+      }
+      timer = setTimeout(async () => {
+        try {
+          const resp = await fetch(`/api/series/search?q=${encodeURIComponent(q)}`);
+          if (resp.ok) {
+            const data = await resp.json();
+            renderFinderSearchResults(data);
+          }
+        } catch (err) {
+          console.error(err);
+        }
+      }, 350);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (input && !input.contains(e.target) && !resultsBox.contains(e.target)) {
+        resultsBox.style.display = 'none';
+      }
+    });
+
+    if (btnClear) {
+      btnClear.addEventListener('click', () => {
+        input.value = '';
+        if (epsContainer) epsContainer.style.display = 'none';
+        if (promptMsg) promptMsg.style.display = 'block';
+      });
+    }
+  }
+
+  function renderFinderSearchResults(data) {
+    const resultsBox = document.getElementById('seriesSearchResults');
+    resultsBox.innerHTML = '';
+
+    if (data.length === 0) {
+      resultsBox.innerHTML = '<div class="list-group-item bg-dark text-muted small p-3 text-center border-secondary">No se encontraron series en el historial.</div>';
+      resultsBox.style.display = 'block';
+      return;
+    }
+
+    data.forEach(item => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'list-group-item list-group-item-action text-light bg-dark border-secondary p-2 small text-start';
+      btn.textContent = item.name;
+      btn.onclick = () => selectFinderSeries(item.name);
+      resultsBox.appendChild(btn);
+    });
+    resultsBox.style.display = 'block';
+  }
+
+  async function selectFinderSeries(name) {
+    document.getElementById('seriesSearchInput').value = name;
+    document.getElementById('seriesSearchResults').style.display = 'none';
+
+    const epsContainer = document.getElementById('finderEpisodesContainer');
+    const promptMsg = document.getElementById('finderPromptMessage');
+    const titleText = document.getElementById('finderTitleText');
+    const body = document.getElementById('finderEpisodesBody');
+
+    if (promptMsg) promptMsg.style.display = 'none';
+    titleText.textContent = name;
+    body.innerHTML = '<tr><td colspan="4" class="text-center py-3"><div class="spinner-border spinner-border-sm text-warning"></div></td></tr>';
+    epsContainer.style.display = 'block';
+
+    try {
+      const resp = await fetch(`/api/series/episodes?name=${encodeURIComponent(name)}`);
+      if (resp.ok) {
+        const eps = await resp.json();
+        body.innerHTML = '';
+        if (eps.length === 0) {
+          body.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-3">No hay episodios guardados.</td></tr>';
+          return;
+        }
+        eps.forEach(e => {
+          const tr = document.createElement('tr');
+          tr.style.borderBottom = '1px solid rgba(255,255,255,0.03)';
+          const acronymLabel = e.feed_acronym ? `<span class="badge bg-secondary">${e.feed_acronym}</span>` : '—';
+          const srcLabel = e.source === 'historial'
+            ? `<span class="badge bg-primary">Historial</span>`
+            : `<span class="badge bg-warning text-dark">Reciente</span>`;
+
+          tr.innerHTML = `
+            <td class="py-2">${acronymLabel}</td>
+            <td class="py-2 text-light text-wrap" style="max-width:300px">${e.texto_original}</td>
+            <td class="py-2">${srcLabel}</td>
+            <td class="py-2 text-end">
+              <a href="${e.url}" target="_blank" class="btn btn-action btn-sm px-2 py-1"><i class="bi bi-box-arrow-up-right"></i></a>
+            </td>
+          `;
+          body.appendChild(tr);
+        });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+
+  // =========================================================================
+  // LIBPLEX CATALOG LOGIC
+  // =========================================================================
+  let selectedLibplexServer = '';
+  let selectedLibplexType = '';
+
+  let serverOptions = [{ id: '', label: 'Todos', count: 0 }];
+  let currentServerIndex = 0;
+
+  let typeOptions = [
+    { id: '', label: 'Todo', count: 0 },
+    { id: 'episodio', label: 'Series', count: 0 },
+    { id: 'pelicula', label: 'Películas', count: 0 }
+  ];
+  let currentTypeIndex = 0;
+
+  function initLibplex() {
+    fetchPlexServersStatus();
+    fetchLibplexSources();
+    applyLibplexFilters();
+  }
+
+  function fetchPlexServersStatus() {
+    const badgesDiv = document.getElementById('plexServerStatusBadges');
+    if (!badgesDiv) return;
+
+    fetch('/api/plex/servers-status')
+      .then(r => r.json())
+      .then(data => {
+        if (!data.servers || data.servers.length === 0) {
+          badgesDiv.innerHTML = '<span class="text-muted small">Sin servidores registrados</span>';
+          return;
+        }
+
+        badgesDiv.innerHTML = data.servers.map(s => {
+          let badgeClass = 'bg-dark border text-light';
+          let icon = 'bi-hdd-fill';
+          
+          if (s.status_code === 'api_csv') {
+            badgeClass = 'bg-dark border border-success text-success';
+            icon = 'bi-hdd-network-fill';
+          } else if (s.status_code === 'api_only') {
+            badgeClass = 'bg-dark border border-success text-success';
+            icon = 'bi-hdd-network-fill';
+          } else if (s.status_code === 'csv_only') {
+            badgeClass = 'bg-dark border border-info text-info';
+            icon = 'bi-file-earmark-spreadsheet-fill';
+          } else if (s.status_code === 'cache_only') {
+            badgeClass = 'bg-dark border border-warning text-warning';
+            icon = 'bi-database-fill';
+          } else {
+            badgeClass = 'bg-dark border border-danger text-danger opacity-75';
+            icon = 'bi-x-circle-fill';
+          }
+
+          let shortLabel = s.status_label;
+          if (s.status_code === 'api_csv') shortLabel = 'API + CSV';
+          else if (s.status_code === 'api_only') shortLabel = 'API';
+          else if (s.status_code === 'csv_only') shortLabel = 'CSV';
+
+          return `
+            <span class="badge ${badgeClass} px-2 py-1 align-items-center shadow-sm text-nowrap flex-shrink-0" style="font-size: 0.76rem; letter-spacing: 0.01em;">
+              <i class="bi ${icon} me-1"></i><strong class="text-capitalize">${s.name}</strong> (${shortLabel})
+            </span>
+          `;
+        }).join('');
+      })
+      .catch(err => {
+        badgesDiv.innerHTML = '<span class="text-danger small">Error consultando estado</span>';
+      });
+  }
+
+  function fetchLibplexSources() {
+    fetch('/api/fuentes')
+      .then(r => r.json())
+      .then(data => {
+        let totalAll = 0;
+        let totalPelis = 0;
+        let totalEps = 0;
+        let latestSync = '';
+
+        serverOptions = [{ id: '', label: 'Todos', count: 0 }];
+
+        data.forEach(s => {
+          totalAll += s.total_registros || 0;
+          totalPelis += s.total_peliculas || 0;
+          totalEps += s.total_episodios || 0;
+
+          serverOptions.push({
+            id: s.fuente,
+            label: s.fuente,
+            count: s.total_registros || 0
+          });
+
+          if (s.ultima_actualizacion && s.ultima_actualizacion > latestSync) {
+            latestSync = s.ultima_actualizacion;
+          }
+        });
+
+        serverOptions[0].count = totalAll;
+
+        typeOptions = [
+          { id: '', label: 'Todo', count: totalAll },
+          { id: 'episodio', label: 'Series', count: totalEps },
+          { id: 'pelicula', label: 'Películas', count: totalPelis }
+        ];
+
+        // Update button labels & badges
+        const curServer = serverOptions[currentServerIndex] || serverOptions[0];
+        document.getElementById('selectedServerLabel').textContent = curServer.label;
+        document.getElementById('serverCountBadge').textContent = (curServer.count || 0).toLocaleString();
+
+        const curType = typeOptions[currentTypeIndex] || typeOptions[0];
+        document.getElementById('selectedTypeLabel').textContent = curType.label;
+        document.getElementById('typeCountBadge').textContent = (curType.count || 0).toLocaleString();
+
+        const syncLabel = document.getElementById('syncTimeLabel');
+        if (syncLabel && !syncLabel.textContent.includes('Añadidos')) {
+          syncLabel.textContent = latestSync ? latestSync.replace('T', ' ').substring(0, 19) : 'N/A';
+        }
+      })
+      .catch(err => console.error(err));
+  }
+
+  function toggleServerFilter() {
+    if (!serverOptions || serverOptions.length === 0) return;
+    currentServerIndex = (currentServerIndex + 1) % serverOptions.length;
+    const cur = serverOptions[currentServerIndex];
+    selectedLibplexServer = cur.id;
+
+    document.getElementById('selectedServerLabel').textContent = cur.label;
+    document.getElementById('serverCountBadge').textContent = (cur.count || 0).toLocaleString();
+
+    applyLibplexFilters();
+  }
+
+  function toggleTypeFilter() {
+    if (!typeOptions || typeOptions.length === 0) return;
+    currentTypeIndex = (currentTypeIndex + 1) % typeOptions.length;
+    const cur = typeOptions[currentTypeIndex];
+    selectedLibplexType = cur.id;
+
+    document.getElementById('selectedTypeLabel').textContent = cur.label;
+    document.getElementById('typeCountBadge').textContent = (cur.count || 0).toLocaleString();
+
+    applyLibplexFilters();
+  }
+
+  function getSelectedSource() {
+    return selectedLibplexServer;
+  }
+
+  function handleLibplexSearchKey(e) {
+    applyLibplexFilters();
+  }
+
+  function clearLibplexSearch() {
+    document.getElementById('libplexSearchInput').value = '';
+    applyLibplexFilters();
+  }
+
+  function applyLibplexFilters() {
+    currentLibplexPage = 1;
+    const q = document.getElementById('libplexSearchInput') ? document.getElementById('libplexSearchInput').value.trim() : '';
+    
+    if (q) {
+      loadLibplexSeries();
+    } else {
+      loadLibplexRecentAdditions();
+    }
+  }
+
+  function formatDateOnly(dateStr) {
+    if (!dateStr) return '';
+    if (dateStr.includes('-')) {
+      const parts = dateStr.split('-');
+      if (parts.length >= 3) {
+        return `${parts[2].padStart(2, '0')}/${parts[1].padStart(2, '0')}/${parts[0]}`;
+      }
+    }
+    return dateStr;
+  }
+
+  function loadLibplexRecentAdditions() {
+    const loader = document.getElementById('libplexLoading');
+    if (loader) loader.classList.remove('d-none');
+    const startTime = performance.now();
+
+    const fuente = getSelectedSource();
+    const visto = document.getElementById('selectVisto') ? document.getElementById('selectVisto').value : '';
+
+    let url = `/api/recent?limit=10`;
+    if (fuente) url += `&fuente=${encodeURIComponent(fuente)}`;
+    if (selectedLibplexType) url += `&tipo=${encodeURIComponent(selectedLibplexType)}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        if (loader) loader.classList.add('d-none');
+        const duration = ((performance.now() - startTime) / 1000).toFixed(3);
+
+        // Calculate date range string
+        let recentRangeText = '';
+        if (data.results && data.results.length > 0) {
+          const validDates = data.results
+            .map(i => i.fecha_emision || (i.ano ? String(i.ano) : null))
+            .filter(Boolean);
+          if (validDates.length > 0) {
+            validDates.sort();
+            const oldestFormatted = formatDateOnly(validDates[0]);
+            const newestFormatted = formatDateOnly(validDates[validDates.length - 1]);
+            if (oldestFormatted === newestFormatted) {
+              recentRangeText = `Añadidos el ${oldestFormatted}`;
+            } else {
+              recentRangeText = `Añadidos del ${oldestFormatted} al ${newestFormatted}`;
+            }
+          }
+        }
+
+        const syncLabel = document.getElementById('syncTimeLabel');
+        if (syncLabel && recentRangeText) {
+          syncLabel.innerHTML = recentRangeText;
+        }
+
+        const grid = document.getElementById('seriesGrid');
+        grid.innerHTML = '';
+
+        if (!data.results || data.results.length === 0) {
+          grid.innerHTML = '<div class="col-12 text-center text-muted py-5"><i class="bi bi-inbox display-4 d-block mb-2"></i>No se encontraron novedades recientes.</div>';
+          renderPagination('seriesPagination', 0, 1);
+          return;
+        }
+
+        data.results.forEach(r => {
+          const isMovie = r.tipo === 'pelicula';
+          const tempEpStr = !isMovie && (r.temporada !== null || r.episodio !== null)
+            ? `Temp ${r.temporada || 0}, Ep ${r.episodio || 0}`
+            : (r.ano ? `Año: ${r.ano}` : '');
+
+          const card = document.createElement('div');
+          card.className = 'series-card p-3';
+          card.innerHTML = `
+            <div class="d-flex align-items-center justify-content-between gap-3">
+              <div class="series-info-main">
+                <div class="series-icon-box ${isMovie ? 'text-warning border-warning' : 'text-info border-info'}">
+                  <i class="bi bi-${isMovie ? 'film' : 'tv'}"></i>
+                </div>
+                <div class="series-title-group">
+                  <div class="series-title" style="font-size: 1.05rem; font-weight: 700;">${r.titulo || r.titulo_serie_pelicula}</div>
+                  ${tempEpStr ? '<div class="small text-warning fw-semibold mt-1">' + tempEpStr + '</div>' : ''}
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <span class="badge bg-dark border border-secondary" style="font-size: 0.75rem;">${r.fuente}</span>
+                <span class="badge ${r.visto === 1 ? 'bg-success' : 'bg-secondary'}" style="font-size: 0.75rem;">${r.visto === 1 ? 'Visto' : 'Pendiente'}</span>
+              </div>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        renderPagination('seriesPagination', data.results.length, 1, 1);
+      })
+      .catch(err => {
+        if (loader) loader.classList.add('d-none');
+      });
+  }
+
+  function loadLibplexSeries() {
+    const loader = document.getElementById('libplexLoading');
+    if (loader) loader.classList.remove('d-none');
+
+    const q = document.getElementById('libplexSearchInput') ? document.getElementById('libplexSearchInput').value.trim() : '';
+    const fuente = getSelectedSource();
+
+    let url = `/api/series?page=${currentLibplexPage}&limit=25`;
+    if (selectedLibplexType === 'pelicula') {
+      url = `/api/search?tipo=pelicula&page=${currentLibplexPage}&limit=25`;
+    }
+    if (q) url += `&q=${encodeURIComponent(q)}`;
+    if (fuente) url += `&fuente=${encodeURIComponent(fuente)}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        if (loader) loader.classList.add('d-none');
+
+        const syncLabel = document.getElementById('syncTimeLabel');
+        if (syncLabel) {
+          const totalCount = (data.total !== undefined) ? data.total : (data.results ? data.results.length : 0);
+          if (totalCount === 0) {
+            syncLabel.textContent = 'No se encontraron elementos';
+          } else if (totalCount === 1) {
+            syncLabel.textContent = '1 elemento encontrado';
+          } else {
+            syncLabel.textContent = `${totalCount.toLocaleString('es-ES')} elementos encontrados`;
+          }
+        }
+
+        const grid = document.getElementById('seriesGrid');
+        grid.innerHTML = '';
+
+        if (!data.results || data.results.length === 0) {
+          grid.innerHTML = '<div class="col-12 text-center text-muted py-5"><i class="bi bi-inbox display-4 d-block mb-2"></i>No se encontraron resultados.</div>';
+          renderPagination('seriesPagination', 0, 1);
+          return;
+        }
+
+        data.results.forEach(s => {
+          const isMovie = s.tipo === 'pelicula' || (!s.total_episodios && !s.num_temporadas);
+          const card = document.createElement('div');
+          card.className = 'series-card';
+
+          if (isMovie) {
+            const yearStr = s.ano || (s.extraido_en ? s.extraido_en.substring(0, 4) : '');
+            card.innerHTML = `
+              <div class="series-header py-3">
+                <div class="series-info-main">
+                  <div class="series-icon-box text-warning border-warning"><i class="bi bi-film"></i></div>
+                  <div class="series-title-group">
+                    <div class="series-title">${s.titulo_serie_pelicula || s.titulo} <span class="series-years-tag">${yearStr ? '(' + yearStr + ')' : ''}</span></div>
+                    <div class="small text-muted">Película • ${s.fuente}</div>
+                  </div>
+                </div>
+                <div>
+                  <span class="badge ${s.visto === 1 ? 'bg-success' : 'bg-secondary'}">${s.visto === 1 ? 'Visto' : 'Pendiente'}</span>
+                </div>
+              </div>
+            `;
+          } else {
+            const safeTitle = s.titulo_serie.replace(/'/g, "\\'");
+            const safeId = (s.titulo_serie + '_' + s.instance_id).replace(/[^a-zA-Z0-9]/g, '_');
+            card.id = `series-card-${safeId}`;
+            card.innerHTML = `
+              <div class="series-header" onclick="toggleSeriesDrawer('${safeTitle}', ${s.instance_id}, this)">
+                <div class="series-info-main">
+                  <div class="series-icon-box"><i class="bi bi-tv"></i></div>
+                  <div class="series-title-group">
+                    <div class="series-title">${s.titulo_serie} <span class="series-years-tag">${s.anos || s.ano_inicio || ''}</span></div>
+                    <div class="small text-muted">${s.num_temporadas} temp. | ${s.total_episodios} eps</div>
+                  </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <div class="d-flex flex-column align-items-end me-1">
+                    <span class="badge ${s.porcentaje === 100 ? 'bg-success' : (s.vistos > 0 ? 'bg-warning text-dark' : 'bg-secondary')} mb-1">${s.porcentaje}% visto</span>
+                    <small class="text-muted">${s.vistos}/${s.total_episodios}</small>
+                  </div>
+                  <i class="bi bi-chevron-down chevron-toggle fs-6 text-muted"></i>
+                </div>
+              </div>
+              <div class="px-3 pb-3">
+                <div class="progress-bar-wrap">
+                  <div class="progress-bar-fill" style="width: ${s.porcentaje}%"></div>
+                </div>
+              </div>
+              <div class="series-drawer" id="drawer-${safeId}"></div>
+            `;
+          }
+          grid.appendChild(card);
+        });
+
+        renderPagination('seriesPagination', data.total, data.page, data.pages);
+      })
+      .catch(err => {
+        if (loader) loader.classList.add('d-none');
+      });
+  }
+
+  async function toggleSeriesDrawer(title, instanceId, headerEl) {
+    const card = headerEl.closest('.series-card');
+    if (!card) return;
+
+    const isExpanded = card.classList.contains('expanded');
+    if (isExpanded) {
+      card.classList.remove('expanded');
+      return;
+    }
+
+    card.classList.add('expanded');
+    const drawer = card.querySelector('.series-drawer');
+    if (!drawer) return;
+
+    if (drawer.dataset.loaded === 'true') return;
+
+    drawer.innerHTML = '<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-warning"></div></div>';
+
+    try {
+      let url = `/api/series/detail?titulo=${encodeURIComponent(title)}`;
+      if (instanceId !== undefined && instanceId !== null) url += `&instance=${instanceId}`;
+
+      const resp = await fetch(url);
+      const data = await resp.json();
+
+      drawer.dataset.loaded = 'true';
+      const tempKeys = Object.keys(data.temporadas || {});
+      if (tempKeys.length === 0) {
+        drawer.innerHTML = '<div class="text-muted small text-center py-2">Sin episodios en este servidor.</div>';
+        return;
+      }
+
+      let containerHtml = '<div class="series-seasons-container">';
+
+      tempKeys.forEach(seasonName => {
+        const eps = data.temporadas[seasonName] || [];
+        const shortSeason = seasonName.replace(/^Temporada\s+/i, 'T').replace(/^Especiales/i, 'Esp');
+        containerHtml += `
+          <div class="season-row">
+            <div class="season-row-title">${shortSeason}</div>
+            <div class="season-episodes-pills">
+        `;
+
+        eps.forEach(ep => {
+          const isSeen = ep.visto === 1;
+          const statusClass = isSeen ? 'seen' : 'unseen';
+          const statusText = isSeen ? 'Visto' : 'Descargado (Pendiente)';
+          const epNumStr = ep.episodio !== null ? ep.episodio : 'Sp';
+          const epTitleStr = ep.titulo_episodio ? `: ${ep.titulo_episodio}` : '';
+          const tooltip = `${seasonName} • Ep ${epNumStr}${epTitleStr} (${statusText})`;
+
+          const safeSeriesTitle = data.titulo_serie.replace(/'/g, "\\'");
+          const safeEpTitle = (ep.titulo_episodio || '').replace(/'/g, "\\'");
+          const safeServer = (ep.fuente || '').replace(/'/g, "\\'");
+
+          containerHtml += `
+            <span 
+              class="ep-pill ${statusClass}" 
+              title="${tooltip}"
+              onclick="event.stopPropagation(); openSingleEpisodeModal('${safeSeriesTitle}', '${seasonName}', '${epNumStr}', '${safeEpTitle}', '${ep.fecha_emision || ''}', '${ep.duracion || ''}', '${safeServer}', ${ep.visto})"
+            >
+              ${epNumStr}
+            </span>
+          `;
+        });
+
+        containerHtml += `
+            </div>
+          </div>
+        `;
+      });
+
+      containerHtml += '</div>';
+      drawer.innerHTML = containerHtml;
+    } catch (err) {
+      drawer.innerHTML = `<div class="text-danger small text-center py-2">Error al cargar temporadas: ${err.message}</div>`;
+    }
+  }
+
+  function openSingleEpisodeModal(title, season, epNum, epTitle, airDate, duration, server, visto) {
+    document.getElementById('modalSeriesTitle').textContent = title;
+    document.getElementById('modalSeriesYears').textContent = `${season} - Episodio ${epNum}`;
+    document.getElementById('modalSeriesProgressText').textContent = visto === 1 ? 'Visto' : 'Descargado (Pendiente)';
+    document.getElementById('modalSeriesVistosText').textContent = server ? `Servidor: ${server}` : '';
+    document.getElementById('modalSeriesProgressBar').style.width = visto === 1 ? '100%' : '0%';
+
+    const tabsNav = document.getElementById('modalSeasonTabs');
+    tabsNav.innerHTML = `<li class="nav-item"><button class="nav-link active text-light">${season}</button></li>`;
+
+    const body = document.getElementById('modalEpisodeTableBody');
+    body.innerHTML = `
+      <tr>
+        <td><span class="badge bg-secondary">E${epNum}</span></td>
+        <td class="fw-semibold">${epTitle || 'Episodio sin título'}</td>
+        <td>${airDate || '-'}</td>
+        <td>${duration ? duration + ' min' : '-'}</td>
+        <td><span class="badge bg-dark border border-secondary">${server}</span></td>
+        <td><span class="badge ${visto === 1 ? 'bg-success' : 'bg-secondary'}">${visto === 1 ? 'Visto' : 'Pendiente'}</span></td>
+      </tr>
+    `;
+    new bootstrap.Modal(document.getElementById('seriesDetailModal')).show();
+  }
+
+  function loadLibplexMovies() {
+    const loader = document.getElementById('libplexLoading');
+    if (loader) loader.classList.remove('d-none');
+
+    const q = document.getElementById('libplexSearchInput').value;
+    const fuente = getSelectedSource();
+    const visto = document.getElementById('selectVisto').value;
+
+    let url = `/api/search?tipo=pelicula&page=${currentLibplexPage}&limit=24`;
+    if (q) url += `&q=${encodeURIComponent(q)}`;
+    if (fuente) url += `&fuente=${encodeURIComponent(fuente)}`;
+    if (visto) url += `&visto=${encodeURIComponent(visto)}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        if (loader) loader.classList.add('d-none');
+        document.getElementById('countMovies').textContent = data.total || 0;
+        const grid = document.getElementById('moviesGrid');
+        grid.innerHTML = '';
+
+        if (!data.results || data.results.length === 0) {
+          grid.innerHTML = '<div class="col-12 text-center text-muted py-5"><i class="bi bi-film display-4 d-block mb-2"></i>No se encontraron películas.</div>';
+          renderPagination('moviesPagination', 0, 1);
+          return;
+        }
+
+        data.results.forEach(m => {
+          const card = document.createElement('div');
+          card.className = 'series-card p-3';
+          card.innerHTML = `
+            <div class="d-flex align-items-center gap-3">
+              <div class="series-icon-box text-warning border-warning"><i class="bi bi-film"></i></div>
+              <div class="flex-grow-1 min-w-0">
+                <div class="series-title text-truncate">${m.titulo_serie_pelicula}</div>
+                <div class="small text-warning"><i class="bi bi-calendar3 me-1"></i>${m.ano || 'Desconocido'}</div>
+              </div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top border-secondary-subtle">
+              <span class="badge bg-dark border border-secondary">${m.fuente}</span>
+              <span class="badge ${m.visto === 1 ? 'bg-success' : 'bg-secondary'}">${m.visto === 1 ? 'Visto' : 'Pendiente'}</span>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        renderPagination('moviesPagination', data.total, data.page, data.pages);
+      })
+      .catch(err => {
+        if (loader) loader.classList.add('d-none');
+      });
+  }
+
+  function loadLibplexRecent() {
+    const fuente = getSelectedSource();
+    let url = `/api/recent?limit=25`;
+    if (fuente) url += `&fuente=${encodeURIComponent(fuente)}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        const body = document.getElementById('recentTableBody');
+        body.innerHTML = '';
+        if (!data.results || data.results.length === 0) {
+          body.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">No hay novedades recientes.</td></tr>';
+          return;
+        }
+        data.results.forEach(r => {
+          const isPeli = r.tipo === 'pelicula';
+          const epStr = isPeli ? 'Película' : `T${r.temporada}E${r.episodio}`;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><span class="badge ${isPeli ? 'bg-warning text-dark' : 'bg-primary'}">${isPeli ? 'Película' : 'Episodio'}</span></td>
+            <td class="fw-bold">${r.titulo} ${r.titulo_episodio ? '<small class="text-muted fw-normal"> - ' + r.titulo_episodio + '</small>' : ''}</td>
+            <td><span class="badge bg-secondary">${epStr}</span></td>
+            <td>${r.fecha_emision || r.ano || '-'}</td>
+            <td><span class="badge bg-dark border border-secondary">${r.fuente}</span></td>
+            <td><span class="badge ${r.visto === 1 ? 'bg-success' : 'bg-secondary'}">${r.visto === 1 ? 'Visto' : 'Pendiente'}</span></td>
+          `;
+          body.appendChild(tr);
+        });
+      });
+  }
+
+  function loadLibplexRecommend() {
+    const fuente = getSelectedSource();
+    let url = `/api/recommend`;
+    if (fuente) url += `?fuente=${encodeURIComponent(fuente)}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        const body = document.getElementById('recommendTableBody');
+        body.innerHTML = '';
+        if (!data.results || data.results.length === 0) {
+          body.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No hay recomendaciones pendientes.</td></tr>';
+          return;
+        }
+        data.results.forEach(r => {
+          const isPeli = r.tipo === 'pelicula';
+          const epStr = isPeli ? 'Película' : `T${r.temporada}E${r.episodio}`;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="fw-bold text-warning">${r.titulo}</td>
+            <td><span class="badge bg-secondary me-2">${epStr}</span> ${r.titulo_episodio || ''}</td>
+            <td>${r.fecha_emision || '-'}</td>
+            <td>${r.duracion ? r.duracion + ' min' : '-'}</td>
+            <td><span class="badge bg-dark border border-secondary">${r.fuente}</span></td>
+          `;
+          body.appendChild(tr);
+        });
+      });
+  }
+
+  function openSeriesDetail(title, instanceId, startYear) {
+    let url = `/api/series/detail?titulo=${encodeURIComponent(title)}`;
+    if (instanceId !== undefined && instanceId !== null) url += `&instance=${instanceId}`;
+
+    fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        document.getElementById('modalSeriesTitle').textContent = data.titulo_serie;
+        document.getElementById('modalSeriesYears').textContent = data.anos || (data.ano_inicio ? 'Año: ' + data.ano_inicio : '');
+        document.getElementById('modalSeriesProgressText').textContent = data.porcentaje + '%';
+        document.getElementById('modalSeriesVistosText').textContent = `${data.vistos} / ${data.total_episodios}`;
+        document.getElementById('modalSeriesProgressBar').style.width = data.porcentaje + '%';
+
+        const tabsNav = document.getElementById('modalSeasonTabs');
+        tabsNav.innerHTML = '';
+
+        const tempKeys = Object.keys(data.temporadas);
+        if (tempKeys.length === 0) return;
+
+        tempKeys.forEach((key, idx) => {
+          const li = document.createElement('li');
+          li.className = 'nav-item';
+          li.innerHTML = `<button class="nav-link ${idx === 0 ? 'active' : ''} text-light" onclick="renderModalSeasonEpisodes('${key}', this)">${key}</button>`;
+          tabsNav.appendChild(li);
+        });
+
+        window.currentModalSeasons = data.temporadas;
+        renderModalSeasonEpisodes(tempKeys[0], tabsNav.querySelector('.nav-link'));
+
+        new bootstrap.Modal(document.getElementById('seriesDetailModal')).show();
+      });
+  }
+
+  function renderModalSeasonEpisodes(seasonKey, btnEl) {
+    if (btnEl) {
+      document.querySelectorAll('#modalSeasonTabs .nav-link').forEach(l => l.classList.remove('active'));
+      btnEl.classList.add('active');
+    }
+    const eps = window.currentModalSeasons[seasonKey] || [];
+    const body = document.getElementById('modalEpisodeTableBody');
+    body.innerHTML = '';
+
+    eps.forEach(e => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><span class="badge bg-secondary">E${e.episodio !== null ? e.episodio : '-'}</span></td>
+        <td class="fw-semibold">${e.titulo_episodio}</td>
+        <td>${e.fecha_emision || '-'}</td>
+        <td>${e.duracion ? e.duracion + ' min' : '-'}</td>
+        <td><span class="badge bg-dark border border-secondary">${e.fuente}</span></td>
+        <td><span class="badge ${e.visto === 1 ? 'bg-success' : 'bg-secondary'}">${e.visto === 1 ? 'Visto' : 'Pendiente'}</span></td>
+      `;
+      body.appendChild(tr);
+    });
+  }
+
+  function renderPagination(containerId, total, page, totalPages) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const pages = totalPages || 1;
+    if (!total || total <= 0 || pages <= 1) {
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = `
+      <div class="small text-muted">Página ${page} de ${pages} (${total} elementos)</div>
+      <div class="btn-group btn-group-sm">
+        <button class="btn btn-outline-secondary" ${page <= 1 ? 'disabled' : ''} onclick="changeLibplexPage(${page - 1})"><i class="bi bi-chevron-left"></i> Anterior</button>
+        <button class="btn btn-outline-secondary" ${page >= pages ? 'disabled' : ''} onclick="changeLibplexPage(${page + 1})">Siguiente <i class="bi bi-chevron-right"></i></button>
+      </div>
+    `;
+  }
+
+  function changeLibplexPage(newPage) {
+    currentLibplexPage = newPage;
+    if (currentLibplexSubtabName === 'series') loadLibplexSeries();
+    else if (currentLibplexSubtabName === 'movies') loadLibplexMovies();
+  }
+
+  async function runMissingScanNow() {
+    const btn = document.getElementById('btnScanMissingNow');
+    const icon = document.getElementById('iconScanMissing');
+    if (btn) btn.disabled = true;
+    if (icon) icon.className = 'bi bi-arrow-repeat spin';
+
+    try {
+      const res = await fetch('/api/missing/scan', { method: 'POST' });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        window.location.reload();
+      } else {
+        alert('Error en el escaneo: ' + (data.message || 'Desconocido'));
+      }
+    } catch (err) {
+      alert('Error al conectar con el servidor.');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (icon) icon.className = 'bi bi-search';
+    }
+  }
+
+  async function dismissMissingGroup(groupId, idsStr) {
+    try {
+      const ids = (idsStr || '').split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n));
+      const res = await fetch('/api/missing/dismiss_group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: ids })
+      });
+      if (res.ok) {
+        const tableRow = document.getElementById(`missing-row-${groupId}`);
+        if (tableRow) tableRow.remove();
+        const mobileCard = document.getElementById(`missing-card-${groupId}`);
+        if (mobileCard) mobileCard.remove();
+        const badge = document.getElementById('missingBadgeCount');
+        if (badge) {
+          let cnt = parseInt(badge.textContent || '0') - 1;
+          badge.textContent = Math.max(0, cnt);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  async function dismissMissingAlert(id) {
+    return dismissMissingGroup(id, String(id));
+  }
+
+  // =========================================================================
+  // ARCHIVE CANDIDATES VIEW CONTROLLER
+  // =========================================================================
+  let currentArchiveServer = "{{ selected_server_name or 'sherver' }}";
+  let currentArchiveFilter = 'todos';
+  let currentArchiveWatched = true;
+  let currentCandidateItems = [];
+
+  function initArchiveView() {
+    loadArchiveCandidates();
+  }
+
+  function switchArchiveServer(serverName) {
+    if (!serverName) return;
+    currentArchiveServer = serverName;
+    const nameEl = document.getElementById('currentServerName');
+    if (nameEl) nameEl.textContent = serverName;
+
+    // Update active class in dropdown menu
+    const menuItems = document.querySelectorAll('#archiveServerMenu .dropdown-item');
+    menuItems.forEach(item => {
+      if (item.textContent.toLowerCase().includes(serverName.toLowerCase())) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
+
+    loadArchiveCandidates();
+  }
+
+  function setArchiveFilter(tipo) {
+    currentArchiveFilter = tipo;
+
+    // Update button active state
+    ['todos', 'pelicula', 'serie', 'archivados'].forEach(t => {
+      const btnId = t === 'todos' ? 'btnFilterTodos' : (t === 'pelicula' ? 'btnFilterPelis' : (t === 'serie' ? 'btnFilterSeries' : 'btnFilterArchivados'));
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        if (t === tipo) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      }
+    });
+
+    loadArchiveCandidates();
+  }
+
+  function toggleArchiveWatched(showUnwatched) {
+    currentArchiveWatched = !showUnwatched;
+
+    const modeBadge = document.getElementById('archiveWatchedModeBadge');
+    if (modeBadge) {
+      if (currentArchiveWatched) {
+        modeBadge.className = 'badge bg-success-subtle text-success border border-success d-md-none';
+        modeBadge.textContent = 'Ya vistos';
+      } else {
+        modeBadge.className = 'badge bg-warning-subtle text-warning border border-warning d-md-none';
+        modeBadge.textContent = 'No vistos';
+      }
+    }
+
+    const hintEl = document.getElementById('archiveFilterHint');
+    if (hintEl) {
+      hintEl.textContent = currentArchiveWatched
+        ? 'Mostrando los candidatos más antiguos añadidos y ya vistos'
+        : 'Mostrando los archivos más antiguos añadidos y no vistos';
+    }
+
+    const subEl = document.getElementById('statCandidatesSub');
+    if (subEl) {
+      subEl.textContent = currentArchiveWatched ? 'Vistos al 100%' : 'Sin ver / incompletos';
+    }
+
+    const seriesLabelEl = document.getElementById('archiveSeriesBtnLabel');
+    if (seriesLabelEl) {
+      seriesLabelEl.textContent = currentArchiveWatched ? 'Series Completas' : 'Series';
+    }
+
+    loadArchiveCandidates();
+  }
+
+  function renderArchiveCard(item, isArchivedView) {
+    const isMovie = item.tipo === 'pelicula';
+    const isWatched = item.is_watched !== false;
+    const typeBadgeClass = isMovie ? 'bg-primary-subtle text-info border border-info' : 'bg-warning-subtle text-warning border border-warning';
+    const typeIcon = isMovie ? 'bi-film' : 'bi-tv';
+    const typeLabel = isMovie ? 'Película' : (isWatched ? 'Serie Completa' : 'Serie');
+    const watchedBadgeHtml = isWatched
+      ? `<span class="badge bg-success-subtle text-success border border-success px-2 py-1" style="font-size: 0.72rem;"><i class="bi bi-check-circle me-1"></i>${isMovie ? 'Visto' : 'Visto completo'}</span>`
+      : `<span class="badge bg-warning-subtle text-warning border border-warning px-2 py-1" style="font-size: 0.72rem;"><i class="bi bi-eye-slash me-1"></i>No visto</span>`;
+    const safePathAttr = (item.file_path || '').replace(/"/g, '&quot;');
+    const safePathJs = (item.file_path || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+    return `
+      <div class="archive-card glass-card border border-secondary">
+        <div class="archive-card-grid">
+          <!-- Leading: Rank + Icon -->
+          <div class="archive-card-leading">
+            <div class="archive-rank-badge ${item.rank <= 3 && !isArchivedView ? 'rank-top' : ''}">${isArchivedView ? '<i class="bi bi-check2 text-success"></i>' : '#' + item.rank}</div>
+            <div class="series-icon-box ${isMovie ? 'text-info border-info' : 'text-warning border-warning'} flex-shrink-0">
+              <i class="bi ${typeIcon} fs-5"></i>
+            </div>
+          </div>
+
+          <!-- Info: Title + Year + Badges -->
+          <div class="archive-card-info min-w-0">
+            <div class="d-flex align-items-center gap-1 gap-md-2 flex-wrap min-w-0">
+              <span class="archive-card-title fs-6 fw-bold text-light">${item.title}</span>
+              ${item.year ? `<span class="badge bg-dark border border-secondary text-muted">(${item.year})</span>` : ''}
+              <span class="badge ${typeBadgeClass} px-2 py-1" style="font-size: 0.72rem;">
+                <i class="bi ${typeIcon} me-1"></i>${typeLabel}
+              </span>
+              ${!isMovie && item.extra_info ? `<span class="badge bg-dark border border-secondary text-light px-2 py-1" style="font-size: 0.72rem;">${item.extra_info}</span>` : ''}
+              ${watchedBadgeHtml}
+            </div>
+          </div>
+
+          <!-- Path row with copy button -->
+          <div class="archive-card-path min-w-0">
+            <div class="archive-path-box d-flex align-items-center gap-2 font-mono text-muted small bg-dark px-2 py-1 rounded border border-secondary">
+              <i class="bi bi-folder2-open text-warning flex-shrink-0"></i>
+              <span class="archive-path-text text-truncate text-light-emphasis" title="${safePathAttr}">${item.file_path || ''}</span>
+              <button class="btn btn-sm btn-link text-secondary p-0 px-1 hover-light flex-shrink-0" onclick="copyTextToClipboard('${safePathJs}', this)" title="Copiar ruta">
+                <i class="bi bi-clipboard"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Meta: Size + Added Date -->
+          <div class="archive-card-meta">
+            <span class="badge bg-dark border border-secondary text-info font-mono archive-size-badge">
+              <i class="bi bi-hdd me-1"></i>${item.size_formatted}
+            </span>
+            ${(item.added_at_formatted || item.added_at_relative) ? `
+            <div class="archive-date-group">
+              ${item.added_at_formatted ? `<div class="text-light small fw-semibold text-nowrap"><i class="bi bi-calendar-plus text-muted me-1"></i>${item.added_at_formatted}</div>` : ''}
+              ${item.added_at_relative ? `<div class="text-muted archive-date-rel text-nowrap">${item.added_at_relative}</div>` : ''}
+            </div>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadArchiveCandidates() {
+    const loading = document.getElementById('archiveLoading');
+    const container = document.getElementById('archiveCandidatesContainer');
+    const empty = document.getElementById('archiveEmptyState');
+    const alertBox = document.getElementById('archiveAlertBox');
+
+    if (loading) loading.classList.remove('d-none');
+    if (container) container.innerHTML = '';
+    if (empty) empty.classList.add('d-none');
+    if (alertBox) alertBox.classList.add('d-none');
+
+    try {
+      const res = await fetch(`/api/archive/candidates?server=${encodeURIComponent(currentArchiveServer)}&tipo=${encodeURIComponent(currentArchiveFilter)}&watched=${currentArchiveWatched ? 'true' : 'false'}`);
+      const data = await res.json();
+
+      if (loading) loading.classList.add('d-none');
+
+      // Update server indicator
+      const isServerOffline = (data.status === 'offline' || data.server_online === false);
+      const ind = document.getElementById('currentServerIndicator');
+      if (ind) {
+        ind.className = isServerOffline ? 'status-dot bg-danger' : 'status-dot bg-success';
+      }
+
+      // Update dot in dropdown for current server
+      const srvDot = document.querySelector(`.server-dot-${currentArchiveServer}`);
+      if (srvDot) {
+        srvDot.className = `status-dot ${isServerOffline ? 'bg-danger' : 'bg-success'} server-dot-${currentArchiveServer}`;
+      }
+
+      // Handle offline or fallback notice
+      if (data.status === 'offline') {
+        if (alertBox) {
+          alertBox.className = 'alert alert-warning d-flex align-items-center gap-2 shadow-sm';
+          alertBox.innerHTML = `
+            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+            <div>
+              <strong>Servidor sin conexión:</strong> ${data.message || 'El servidor Plex no está accesible.'}
+              <button class="btn btn-sm btn-outline-dark ms-3 py-0 px-2" onclick="triggerArchiveScan()">Reintentar</button>
+            </div>
+          `;
+          alertBox.classList.remove('d-none');
+        }
+      } else if (data.server_online === false && data.message) {
+        if (alertBox) {
+          alertBox.className = 'alert alert-info d-flex align-items-center justify-content-between gap-2 shadow-sm';
+          alertBox.innerHTML = `
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-info-circle-fill fs-5"></i>
+              <span><strong>Aviso:</strong> ${data.message}</span>
+            </div>
+            <button class="btn btn-sm btn-outline-light py-0 px-2 flex-shrink-0" onclick="triggerArchiveScan()">Reintentar conexión</button>
+          `;
+          alertBox.classList.remove('d-none');
+        }
+      } else if (data.status === 'error') {
+        if (alertBox) {
+          alertBox.className = 'alert alert-danger d-flex align-items-center gap-2 shadow-sm';
+          alertBox.innerHTML = `
+            <i class="bi bi-x-circle-fill fs-5"></i>
+            <div><strong>Error:</strong> ${data.message || 'Error al obtener candidatos.'}</div>
+          `;
+          alertBox.classList.remove('d-none');
+        }
+      }
+
+      // Update statistics
+      const candCountEl = document.getElementById('statCandidatesCount');
+      if (candCountEl) candCountEl.textContent = (data.total_candidates || 0).toLocaleString();
+
+      const top10SizeEl = document.getElementById('statTop10Size');
+      if (top10SizeEl) top10SizeEl.textContent = data.top10_size || '0 B';
+
+      const totalSizeSubEl = document.getElementById('statTotalSizeSub');
+      if (totalSizeSubEl) totalSizeSubEl.textContent = `De ${data.total_candidates_size || '0 B'} en total`;
+
+      const archCountEl = document.getElementById('statArchivedCount');
+      if (archCountEl) archCountEl.textContent = (data.total_archived || 0).toLocaleString();
+
+      // Badges on filter buttons
+      const bTodos = document.getElementById('badgeFilterTodos');
+      if (bTodos) bTodos.textContent = Math.min(10, data.total_candidates || 0);
+
+      const bPelis = document.getElementById('badgeFilterPelis');
+      if (bPelis) bPelis.textContent = Math.min(10, data.movies_count || 0);
+
+      const bSeries = document.getElementById('badgeFilterSeries');
+      if (bSeries) bSeries.textContent = Math.min(10, data.shows_count || 0);
+
+      const bArch = document.getElementById('badgeFilterArchivados');
+      if (bArch) bArch.textContent = (data.total_archived || 0).toLocaleString();
+
+      // Last scan timestamp
+      const scanTimeEl = document.getElementById('archiveLastScanTime');
+      if (scanTimeEl) scanTimeEl.textContent = data.last_scanned || 'Recién sincronizado';
+
+      currentCandidateItems = data.candidates || [];
+
+      if (!currentCandidateItems || currentCandidateItems.length === 0) {
+        if (empty) {
+          const emptyTitle = document.getElementById('archiveEmptyTitle');
+          const emptyDesc = document.getElementById('archiveEmptyDesc');
+          if (currentArchiveFilter === 'archivados') {
+            if (emptyTitle) emptyTitle.textContent = 'No hay elementos archivados';
+            if (emptyDesc) emptyDesc.textContent = currentArchiveWatched
+              ? 'No se han encontrado películas ni series vistas fuera de /video/ en este servidor.'
+              : 'No se han encontrado películas ni series no vistas fuera de /video/ en este servidor.';
+          } else {
+            if (emptyTitle) emptyTitle.textContent = '¡Sin candidatos pendientes!';
+            if (emptyDesc) emptyDesc.textContent = currentArchiveWatched
+              ? 'No hay películas ni series completas vistas en /video/ pendientes de archivar.'
+              : 'No hay películas ni series no vistas en /video/ en este servidor.';
+          }
+          empty.classList.remove('d-none');
+        }
+        return;
+      }
+
+      // Render cards
+      const isArchivedView = currentArchiveFilter === 'archivados';
+      container.innerHTML = currentCandidateItems.map(item => renderArchiveCard(item, isArchivedView)).join('');
+
+    } catch (err) {
+      if (loading) loading.classList.add('d-none');
+      if (alertBox) {
+        alertBox.className = 'alert alert-danger d-flex align-items-center gap-2 shadow-sm';
+        alertBox.innerHTML = `
+          <i class="bi bi-x-circle-fill fs-5"></i>
+          <div><strong>Error de red:</strong> No se pudo comunicar con el servidor backend (${err.message}).</div>
+        `;
+        alertBox.classList.remove('d-none');
+      }
+    }
+  }
+
+  async function triggerArchiveScan() {
+    const btn = document.getElementById('btnScanArchive');
+    const icon = document.getElementById('iconScanArchive');
+    if (btn) btn.disabled = true;
+    if (icon) icon.className = 'bi bi-arrow-repeat spin';
+
+    try {
+      const res = await fetch(`/api/archive/scan?server=${encodeURIComponent(currentArchiveServer)}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        showToastNotification(`Escaneo completado: ${data.candidates_count} candidatos encontrados`);
+        loadArchiveCandidates();
+      } else if (data.status === 'offline') {
+        showToastNotification(data.message || 'Servidor sin conexión', 'warning');
+        loadArchiveCandidates();
+      } else {
+        alert('Error durante el escaneo: ' + (data.message || 'Desconocido'));
+      }
+    } catch (err) {
+      alert('Error de conexión al solicitar el escaneo.');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (icon) icon.className = 'bi bi-arrow-repeat';
+    }
+  }
+
+  function copyTextToClipboard(text, btnElement) {
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      showToastNotification('Ruta copiada al portapapeles');
+      if (btnElement) {
+        const icon = btnElement.querySelector('i');
+        if (icon) {
+          icon.className = 'bi bi-check2 text-success';
+          setTimeout(() => { icon.className = 'bi bi-clipboard'; }, 1500);
+        }
+      }
+    }).catch(err => {
+      console.error('Error al copiar:', err);
+    });
+  }
+
+  function copyAllCandidatePaths() {
+    if (!currentCandidateItems || currentCandidateItems.length === 0) {
+      showToastNotification('No hay rutas para copiar', 'warning');
+      return;
+    }
+    const allPaths = currentCandidateItems.map(c => c.file_path).filter(Boolean).join('\n');
+    navigator.clipboard.writeText(allPaths).then(() => {
+      showToastNotification(`${currentCandidateItems.length} rutas copiadas al portapapeles`);
+    }).catch(err => {
+      console.error('Error al copiar todas las rutas:', err);
+    });
+  }
+
+  function showToastNotification(message, type = 'success') {
+    let toast = document.getElementById('archiveToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'archiveToast';
+      toast.className = 'position-fixed bottom-0 end-0 p-3';
+      toast.style.zIndex = '9999';
+      document.body.appendChild(toast);
+    }
+    const bgClass = type === 'warning' ? 'bg-warning text-dark' : 'bg-success text-light';
+    const iconClass = type === 'warning' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill';
+    toast.innerHTML = `
+      <div class="toast align-items-center ${bgClass} border-0 show shadow-lg" role="alert">
+        <div class="d-flex">
+          <div class="toast-body d-flex align-items-center gap-2 fw-semibold">
+            <i class="bi ${iconClass}"></i>
+            <span>${message}</span>
+          </div>
+          <button type="button" class="btn-close ${type === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+      </div>
+    `;
+    setTimeout(() => {
+      if (toast) toast.innerHTML = '';
+    }, 2800);
+  }
+
+  // =========================================================================
+  // SEEDING / LISTADO QBITTORRENT & FALLOS DE TRACKER
+  // =========================================================================
+  let currentSeedingFilter = 'all';
+  let currentErrorSubfilter = 'all';
+  let currentSortColumn = 'errors_first';
+  let currentSortOrder = 'asc';
+  let allSeedingItems = [];
+  let seedingServerInfo = {};
+
+  function initSeedingView() {
+    loadSeedingTorrents();
+  }
+
+  function setSeedingFilter(filterName) {
+    currentSeedingFilter = filterName;
+
+    // Update active button state in group
+    ['all', 'errors', 'active', 'stalled'].forEach(f => {
+      const btn = document.getElementById(
+        f === 'all' ? 'btnSeedingFilterAll' :
+        (f === 'errors' ? 'btnSeedingFilterErrors' :
+        (f === 'active' ? 'btnSeedingFilterActive' : 'btnSeedingFilterStalled'))
+      );
+      if (btn) {
+        if (f === filterName) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      }
+    });
+
+    // Show/hide error subfilter pill bar
+    const subfilterBar = document.getElementById('seedingErrorSubfilters');
+    if (subfilterBar) {
+      if (filterName === 'errors') {
+        subfilterBar.classList.remove('d-none');
+      } else {
+        subfilterBar.classList.add('d-none');
+      }
+    }
+
+    renderSeedingTable();
+  }
+
+  function setErrorSubfilter(subCategory) {
+    currentErrorSubfilter = subCategory;
+
+    ['all', 'unregistered', 'deleted', 'missing_files', 'connection'].forEach(sc => {
+      const btn = document.getElementById(
+        sc === 'all' ? 'subfilter_err_all' :
+        (sc === 'unregistered' ? 'subfilter_err_unregistered' :
+        (sc === 'deleted' ? 'subfilter_err_deleted' :
+        (sc === 'missing_files' ? 'subfilter_err_missing' : 'subfilter_err_connection')))
+      );
+      if (btn) {
+        if (sc === subCategory) {
+          btn.classList.add('active');
+        } else {
+          btn.classList.remove('active');
+        }
+      }
+    });
+
+    renderSeedingTable();
+  }
+
+  function handleSeedingSearch(event) {
+    renderSeedingTable();
+  }
+
+  function clearSeedingSearch() {
+    const input = document.getElementById('seedingSearchInput');
+    if (input) {
+      input.value = '';
+      renderSeedingTable();
+    }
+  }
+
+  function handleSeedingSortChange(value) {
+    if (value === 'tracker_asc') {
+      currentSortColumn = 'tracker';
+      currentSortOrder = 'asc';
+    } else if (value === 'tracker_desc') {
+      currentSortColumn = 'tracker';
+      currentSortOrder = 'desc';
+    } else if (value === 'name_asc') {
+      currentSortColumn = 'name';
+      currentSortOrder = 'asc';
+    } else if (value === 'name_desc') {
+      currentSortColumn = 'name';
+      currentSortOrder = 'desc';
+    } else if (value === 'size_desc') {
+      currentSortColumn = 'size';
+      currentSortOrder = 'desc';
+    } else if (value === 'size_asc') {
+      currentSortColumn = 'size';
+      currentSortOrder = 'asc';
+    } else if (value === 'ratio_desc') {
+      currentSortColumn = 'ratio';
+      currentSortOrder = 'desc';
+    } else if (value === 'upspeed_desc') {
+      currentSortColumn = 'upspeed';
+      currentSortOrder = 'desc';
+    } else {
+      currentSortColumn = 'errors_first';
+      currentSortOrder = 'asc';
+    }
+    updateSortIcons();
+    renderSeedingTable();
+  }
+
+  function toggleSortColumn(col) {
+    if (currentSortColumn === col) {
+      currentSortOrder = currentSortOrder === 'asc' ? 'desc' : 'asc';
+    } else {
+      currentSortColumn = col;
+      currentSortOrder = (col === 'size' || col === 'ratio' || col === 'upspeed') ? 'desc' : 'asc';
+    }
+
+    // Sync select dropdown if matching
+    const select = document.getElementById('seedingSortSelect');
+    if (select) {
+      const matchVal = `${col}_${currentSortOrder}`;
+      const opt = select.querySelector(`option[value="${matchVal}"]`);
+      if (opt) {
+        select.value = matchVal;
+      }
+    }
+
+    updateSortIcons();
+    renderSeedingTable();
+  }
+
+  function updateSortIcons() {
+    ['state', 'name', 'tracker', 'size', 'ratio', 'upspeed'].forEach(col => {
+      const iconSpan = document.getElementById(`sort_icon_${col}`);
+      if (iconSpan) {
+        if (currentSortColumn === col) {
+          iconSpan.innerHTML = currentSortOrder === 'asc' ? ' <i class="bi bi-caret-up-fill text-warning"></i>' : ' <i class="bi bi-caret-down-fill text-warning"></i>';
+        } else {
+          iconSpan.innerHTML = '';
+        }
+      }
+    });
+  }
+
+  function renderSeedingTable() {
+    const seedingContent = document.getElementById('seedingContent');
+    const tableWrapper = document.getElementById('seedingTableWrapper');
+    const mobileWrapper = document.getElementById('seedingMobileWrapper');
+    const tbody = document.getElementById('seedingTableBody');
+    const empty = document.getElementById('seedingEmptyState');
+    const searchInput = document.getElementById('seedingSearchInput');
+    const searchVal = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+    if (!tbody) return;
+
+    let filtered = [...allSeedingItems];
+
+    // Primary Tab Filter
+    if (currentSeedingFilter === 'errors') {
+      filtered = filtered.filter(item => item.has_error);
+      if (currentErrorSubfilter !== 'all') {
+        filtered = filtered.filter(item => item.error_category === currentErrorSubfilter);
+      }
+    } else if (currentSeedingFilter === 'active') {
+      filtered = filtered.filter(item => item.state === 'uploading' || item.state === 'forcedUP' || item.state === 'stalledUP');
+    } else if (currentSeedingFilter === 'stalled') {
+      filtered = filtered.filter(item => item.state === 'queuedUP' || item.state === 'queuedDL' || item.state.includes('paused'));
+    }
+
+    // Search filter (torrent name or tracker name)
+    if (searchVal) {
+      filtered = filtered.filter(item =>
+        (item.name || '').toLowerCase().includes(searchVal) ||
+        (item.tracker_name || '').toLowerCase().includes(searchVal) ||
+        (item.error_message || '').toLowerCase().includes(searchVal)
+      );
+    }
+
+    // Sorting
+    filtered.sort((a, b) => {
+      if (currentSortColumn === 'errors_first') {
+        // Errors first, then tracker, then name
+        if (a.has_error !== b.has_error) return a.has_error ? -1 : 1;
+        return (a.name || '').localeCompare(b.name || '');
+      }
+
+      let valA, valB;
+      if (currentSortColumn === 'tracker') {
+        valA = (a.tracker_name || '').toLowerCase();
+        valB = (b.tracker_name || '').toLowerCase();
+        return currentSortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      } else if (currentSortColumn === 'name') {
+        valA = (a.name || '').toLowerCase();
+        valB = (b.name || '').toLowerCase();
+        return currentSortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      } else if (currentSortColumn === 'size') {
+        valA = a.size || 0;
+        valB = b.size || 0;
+        return currentSortOrder === 'asc' ? valA - valB : valB - valA;
+      } else if (currentSortColumn === 'ratio') {
+        valA = a.ratio || 0.0;
+        valB = b.ratio || 0.0;
+        return currentSortOrder === 'asc' ? valA - valB : valB - valA;
+      } else if (currentSortColumn === 'upspeed') {
+        valA = a.upspeed || 0;
+        valB = b.upspeed || 0;
+        return currentSortOrder === 'asc' ? valA - valB : valB - valA;
+      } else if (currentSortColumn === 'state') {
+        valA = (a.state_label || '').toLowerCase();
+        valB = (b.state_label || '').toLowerCase();
+        return currentSortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+      }
+      return 0;
+    });
+
+    if (filtered.length === 0) {
+      if (seedingContent) seedingContent.classList.add('d-none');
+      if (empty) {
+        const emptyTitle = document.getElementById('seedingEmptyTitle');
+        const emptyDesc = document.getElementById('seedingEmptyDesc');
+        if (searchVal) {
+          if (emptyTitle) emptyTitle.textContent = 'Sin resultados';
+          if (emptyDesc) emptyDesc.textContent = `No se encontraron torrents que coincidan con "${searchVal}".`;
+        } else if (currentSeedingFilter === 'errors') {
+          if (emptyTitle) emptyTitle.textContent = '¡Sin fallos de sedeo activos!';
+          if (emptyDesc) emptyDesc.textContent = 'Todos los trackers y archivos compartidos están funcionando correctamente.';
+        } else {
+          if (emptyTitle) emptyTitle.textContent = 'Sin archivos en esta sección';
+          if (emptyDesc) emptyDesc.textContent = 'No hay torrents compartidos que coincidan con el filtro seleccionado.';
+        }
+        empty.classList.remove('d-none');
+      }
+      return;
+    }
+
+    if (empty) empty.classList.add('d-none');
+    if (seedingContent) seedingContent.classList.remove('d-none');
+
+    tbody.innerHTML = filtered.map(item => renderSeedingTableRow(item)).join('');
+    if (mobileWrapper) {
+      mobileWrapper.innerHTML = filtered.map(item => renderSeedingMobileCard(item)).join('');
+    }
+  }
+
+  function renderSeedingTableRow(item) {
+    const escapedName = (item.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const jsSafeName = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const escapedTracker = (item.tracker_name || 'Desconocido').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const fullTrackerUrl = (item.tracker_url || '').replace(/"/g, '&quot;');
+    const isUnregistered = Boolean(item.has_error && (item.error_category === 'unregistered' || item.error_label === 'No registrado'));
+
+    // State badge styling
+    let stateBadgeHtml = '';
+    if (item.has_error) {
+      stateBadgeHtml = `<span class="badge bg-danger-subtle text-danger border border-danger px-2 py-1" style="font-size: 0.73rem;"><i class="bi bi-exclamation-octagon-fill me-1"></i>${item.state_label || 'Fallo'}</span>`;
+    } else if (item.state === 'uploading' || item.state === 'forcedUP' || item.state === 'stalledUP') {
+      if (item.upspeed && item.upspeed > 0) {
+        stateBadgeHtml = `<span class="badge bg-success text-white border border-success px-2 py-1" style="font-size: 0.73rem;"><i class="bi bi-lightning-charge-fill me-1"></i>Subiendo</span>`;
+      } else {
+        stateBadgeHtml = `<span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1" style="font-size: 0.73rem;"><i class="bi bi-arrow-up-circle-fill me-1"></i>Sedeando</span>`;
+      }
+    } else if (item.state.includes('paused')) {
+      stateBadgeHtml = `<span class="badge bg-secondary-subtle text-muted border border-secondary px-2 py-1" style="font-size: 0.73rem;"><i class="bi bi-pause-circle me-1"></i>Pausado</span>`;
+    } else {
+      stateBadgeHtml = `<span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1" style="font-size: 0.73rem;"><i class="bi bi-hourglass-split me-1"></i>En cola</span>`;
+    }
+
+    // Ratio styling
+    const ratioVal = parseFloat(item.ratio || 0.0);
+    let ratioClass = 'text-muted';
+    if (ratioVal >= 1.0) ratioClass = 'text-success fw-bold';
+    else if (ratioVal >= 0.5) ratioClass = 'text-warning';
+
+    // Upload speed or uploaded total
+    let uploadColHtml = '';
+    if (item.upspeed && item.upspeed > 0) {
+      uploadColHtml = `<span class="badge bg-dark border border-success text-success font-mono"><i class="bi bi-lightning-charge-fill me-0.5"></i>${item.upspeed_human}</span>`;
+    } else {
+      uploadColHtml = `<span class="text-muted small font-mono">${item.uploaded_human || '0 B'}</span>`;
+    }
+
+    // Error callout row
+    let errorPillHtml = '';
+    if (item.has_error) {
+      const escapedErrMsg = (item.error_message || 'Fallo desconocido').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const escapedErrLabel = (item.error_label || 'Fallo').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      errorPillHtml = `
+        <div class="seeding-error-pill mt-1">
+          <i class="bi bi-exclamation-triangle-fill text-danger"></i>
+          <span class="fw-semibold text-danger">${escapedErrLabel}:</span>
+          <span class="text-light-emphasis font-mono" style="word-break: break-word;">&quot;${escapedErrMsg}&quot;</span>
+        </div>
+      `;
+    }
+
+    const rowClass = item.has_error ? 'seeding-row-error' : '';
+
+    return `
+      <tr class="${rowClass}">
+        <td>${stateBadgeHtml}</td>
+        <td>
+          <div class="d-flex align-items-center justify-content-between gap-2 min-w-0">
+            <span class="fw-semibold text-light text-break" style="line-height: 1.35; font-size: 0.88rem;" title="${escapedName}">
+              ${escapedName}
+            </span>
+          </div>
+          ${errorPillHtml}
+        </td>
+        <td>
+          <span class="seeding-tracker-pill" title="${fullTrackerUrl}">
+            <i class="bi bi-hdd-network text-warning me-1"></i>${escapedTracker}
+          </span>
+        </td>
+        <td class="text-end font-mono text-light">${item.size_human || '-'}</td>
+        <td class="text-end font-mono ${ratioClass}">${ratioVal.toFixed(2)}</td>
+        <td class="text-end">${uploadColHtml}</td>
+        <td class="text-center">
+          <div class="d-inline-flex align-items-center justify-content-center gap-2">
+            <button class="btn btn-sm btn-link text-secondary p-0 hover-light" onclick="copySingleTorrent('${jsSafeName}', this)" title="Copiar nombre">
+              <i class="bi bi-clipboard"></i>
+            </button>
+            ${isUnregistered ? `
+            <button class="btn btn-sm btn-link text-secondary p-0 hover-danger" onclick="promptDeleteSeedingTorrent('${item.hash}', '${jsSafeName}', event)" title="Eliminar sedeo (sin borrar archivo)">
+              <i class="bi bi-trash3"></i>
+            </button>
+            ` : ''}
+          </div>
+        </td>
+      </tr>
+    `;
+  }
+
+  function toggleSeedingDesc(hash, evt) {
+    if (evt) {
+      evt.stopPropagation();
+      evt.preventDefault();
+    }
+    const drawer = document.getElementById('desc-' + hash);
+    if (drawer) {
+      drawer.classList.toggle('d-none');
+    }
+  }
+
+  function renderSeedingMobileCard(item) {
+    const escapedName = (item.name || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const jsSafeName = (item.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const escapedTracker = (item.tracker_name || 'Desconocido').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const fullTrackerUrl = (item.tracker_url || '').replace(/"/g, '&quot;');
+    const hash = item.hash || Math.random().toString(36).substring(2);
+    const isUnregistered = Boolean(item.has_error && (item.error_category === 'unregistered' || item.error_label === 'No registrado'));
+
+    // State or Error badge styling (concise label without description)
+    let statusBadgeHtml = '';
+    let detailsHtml = '';
+
+    if (item.has_error) {
+      const escapedErrMsg = (item.error_message || 'Fallo de tracker').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const escapedErrLabel = (item.error_label || 'Fallo').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      
+      statusBadgeHtml = `
+        <button type="button" class="btn p-0 border-0 bg-transparent seeding-pill-btn" onclick="toggleSeedingDesc('${hash}', event)" title="Toca para ver el detalle del fallo">
+          <span class="badge bg-danger text-white border border-danger seeding-pill-element shadow-sm">
+            <i class="bi bi-exclamation-octagon-fill me-1"></i>${escapedErrLabel} <i class="bi bi-chevron-down ms-1 opacity-75" style="font-size: 0.65rem;"></i>
+          </span>
+        </button>
+      `;
+
+      let unregisteredActionHtml = '';
+      if (isUnregistered) {
+        unregisteredActionHtml = `
+          <div class="mt-2 pt-2 border-top border-danger-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span class="text-light-emphasis small" style="font-size: 0.76rem;">Dejar de compartir:</span>
+            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2.5 d-inline-flex align-items-center gap-1 shadow-sm" onclick="promptDeleteSeedingTorrent('${item.hash}', '${jsSafeName}', event)" title="Eliminar del cliente qBittorrent sin borrar el archivo">
+              <i class="bi bi-trash3"></i>
+              <span>Eliminar sedeo</span>
+            </button>
+          </div>
+        `;
+      }
+
+      detailsHtml = `
+        <div class="p-2 rounded bg-danger-subtle text-danger border border-danger-subtle font-mono small text-break" style="font-size: 0.74rem; line-height: 1.35;">
+          <div class="fw-bold mb-0.5"><i class="bi bi-exclamation-triangle-fill me-1"></i>Detalle del fallo (${escapedErrLabel}):</div>
+          <div>&quot;${escapedErrMsg}&quot;</div>
+          ${item.error_tracker_url ? `<div class="text-muted mt-1" style="font-size: 0.7rem;"><i class="bi bi-link-45deg"></i>${item.error_tracker_url}</div>` : ''}
+          ${unregisteredActionHtml}
+        </div>
+      `;
+    } else if (item.state === 'uploading' || item.state === 'forcedUP' || item.state === 'stalledUP') {
+      const isUp = item.upspeed && item.upspeed > 0;
+      const label = isUp ? 'Subiendo' : 'Sedeando';
+      const icon = isUp ? 'bi bi-lightning-charge-fill' : 'bi bi-arrow-up-circle-fill';
+      const badgeCls = isUp ? 'bg-success text-white border border-success' : 'bg-success-subtle text-success border border-success-subtle';
+
+      statusBadgeHtml = `
+        <button type="button" class="btn p-0 border-0 bg-transparent seeding-pill-btn" onclick="toggleSeedingDesc('${hash}', event)" title="Toca para ver detalles de transferencia">
+          <span class="badge ${badgeCls} seeding-pill-element">
+            <i class="${icon} me-1"></i>${label}
+          </span>
+        </button>
+      `;
+
+      detailsHtml = `
+        <div class="p-2 rounded bg-dark text-light border border-secondary font-mono small text-break" style="font-size: 0.74rem; line-height: 1.35;">
+          <div class="d-flex justify-content-between flex-wrap gap-2">
+            <span><strong>Subido:</strong> ${item.uploaded_human || '0 B'}</span>
+            <span><strong>Ratio:</strong> ${parseFloat(item.ratio || 0).toFixed(2)}</span>
+            ${isUp ? `<span class="text-success"><strong>Subida:</strong> ${item.upspeed_human}</span>` : ''}
+          </div>
+        </div>
+      `;
+    } else if (item.state.includes('paused')) {
+      statusBadgeHtml = `
+        <button type="button" class="btn p-0 border-0 bg-transparent seeding-pill-btn" onclick="toggleSeedingDesc('${hash}', event)" title="Toca para ver detalles">
+          <span class="badge bg-secondary-subtle text-muted border border-secondary seeding-pill-element">
+            <i class="bi bi-pause-circle me-1"></i>Pausado
+          </span>
+        </button>
+      `;
+      detailsHtml = `
+        <div class="p-2 rounded bg-dark text-light border border-secondary font-mono small" style="font-size: 0.74rem;">
+          <span>Torrent pausado manualmente o por el cliente.</span>
+        </div>
+      `;
+    } else {
+      statusBadgeHtml = `
+        <button type="button" class="btn p-0 border-0 bg-transparent seeding-pill-btn" onclick="toggleSeedingDesc('${hash}', event)" title="Toca para ver detalles">
+          <span class="badge bg-info-subtle text-info border border-info-subtle seeding-pill-element">
+            <i class="bi bi-hourglass-split me-1"></i>En cola
+          </span>
+        </button>
+      `;
+      detailsHtml = `
+        <div class="p-2 rounded bg-dark text-light border border-secondary font-mono small" style="font-size: 0.74rem;">
+          <span>En cola de espera de qBittorrent.</span>
+        </div>
+      `;
+    }
+
+    const cardClass = item.has_error ? 'seeding-mobile-card-error' : '';
+
+    return `
+      <div class="glass-card seeding-mobile-card mb-2 ${cardClass}">
+        <!-- Línea 1: Nombre del archivo recortado al ancho de pantalla -->
+        <div class="fw-semibold text-light text-truncate mb-2" style="font-size: 0.88rem; line-height: 1.3;" title="${escapedName}">
+          ${escapedName}
+        </div>
+        <!-- Línea 2: Estado del seed (sin descripción) y Tracker a la misma altura -->
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="flex-shrink-0">
+            ${statusBadgeHtml}
+          </div>
+          <div class="flex-shrink-0 ms-auto">
+            <span class="seeding-tracker-pill seeding-pill-element" title="${fullTrackerUrl}">
+              <i class="bi bi-hdd-network text-warning me-1"></i>${escapedTracker}
+            </span>
+          </div>
+        </div>
+        <!-- Detalle desplegable si se pulsa sobre el estado -->
+        <div id="desc-${hash}" class="seeding-desc-drawer d-none mt-2 pt-2 border-top border-secondary-subtle">
+          ${detailsHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  async function loadSeedingTorrents(force = false) {
+    const loading = document.getElementById('seedingLoading');
+    const seedingContent = document.getElementById('seedingContent');
+    const empty = document.getElementById('seedingEmptyState');
+    const alertBox = document.getElementById('seedingAlertBox');
+
+    if (loading) loading.classList.remove('d-none');
+    if (seedingContent) seedingContent.classList.add('d-none');
+    if (empty) empty.classList.add('d-none');
+    if (alertBox) alertBox.classList.add('d-none');
+
+    try {
+      const endpoint = force ? '/api/seeding/refresh' : '/api/seeding/torrents';
+      const res = await fetch(endpoint, { method: force ? 'POST' : 'GET' });
+      const data = await res.json();
+
+      if (loading) loading.classList.add('d-none');
+
+      // Status indicator
+      const statusDot = document.getElementById('seedingStatusDot');
+      const hostLabel = document.getElementById('seedingHostLabel');
+      const speedsEl = document.getElementById('seedingServerSpeeds');
+      const scanTimeEl = document.getElementById('seedingLastScanTime');
+
+      const isConnected = Boolean(data.status === 'ok' && data.server?.connected && !data.offline);
+      if (statusDot) {
+        statusDot.className = isConnected ? 'status-dot bg-success' : 'status-dot bg-danger';
+        statusDot.title = isConnected ? 'Conectado a qBittorrent' : 'Desconectado / Servidor apagado';
+      }
+
+      if (hostLabel) {
+        const srvUrl = data.server?.url || '';
+        if (srvUrl) {
+          try {
+            const parsed = new URL(srvUrl);
+            hostLabel.textContent = parsed.host;
+          } catch (e) {
+            hostLabel.textContent = srvUrl;
+          }
+        } else {
+          hostLabel.textContent = 'qBittorrent';
+        }
+      }
+
+      if (speedsEl && data.server) {
+        if (isConnected) {
+          const upHuman = data.server.up_info_speed_human || '0 B/s';
+          const freeHuman = data.server.free_space_human || '';
+          speedsEl.textContent = `⬆️ ${upHuman}${freeHuman ? ' | 💾 ' + freeHuman + ' libre' : ''}`;
+        } else {
+          speedsEl.textContent = 'Desconectado';
+        }
+      }
+
+      if (scanTimeEl) {
+        if (data.fetched_at) {
+          scanTimeEl.innerHTML = isConnected ? data.fetched_at : `${data.fetched_at} <span class="badge bg-danger ms-1" style="font-size: 0.65rem;">Apagado</span>`;
+        } else {
+          scanTimeEl.textContent = isConnected ? 'Conectado' : 'Sin datos';
+        }
+      }
+
+      // Offline warning banner or error
+      if (data.offline || data.warning_message || !isConnected) {
+        if (alertBox) {
+          alertBox.className = 'alert alert-warning d-flex align-items-center justify-content-between gap-3 shadow-sm py-2 px-3 mb-3 border border-warning-subtle';
+          alertBox.innerHTML = `
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0"></i>
+              <div class="small">
+                <strong>Servidor qBittorrent apagado / no responde:</strong> Mostrando datos guardados de la última actualización (${data.fetched_at || 'anterior'}).
+              </div>
+            </div>
+            <button class="btn btn-sm btn-outline-warning py-1 px-2.5 text-nowrap d-flex align-items-center gap-1" onclick="triggerSeedingRefresh()">
+              <i class="bi bi-arrow-repeat"></i><span>Reintentar</span>
+            </button>
+          `;
+          alertBox.classList.remove('d-none');
+        }
+      } else if (data.status === 'error') {
+        if (alertBox) {
+          alertBox.className = 'alert alert-danger d-flex align-items-center justify-content-between gap-3 shadow-sm py-2 px-3 mb-3';
+          alertBox.innerHTML = `
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-x-octagon-fill fs-5 text-danger flex-shrink-0"></i>
+              <div class="small">
+                <strong>Aviso:</strong> ${data.message || 'Error al conectar con qBittorrent.'}
+              </div>
+            </div>
+            <a href="/config" class="btn btn-sm btn-outline-danger text-nowrap"><i class="bi bi-gear-fill me-1"></i>Ajustes</a>
+          `;
+          alertBox.classList.remove('d-none');
+        }
+      }
+
+      // Update counters
+      const stats = data.stats || {};
+      const bAll = document.getElementById('badgeSeedingAll');
+      if (bAll) bAll.textContent = stats.total || 0;
+
+      const bErrors = document.getElementById('badgeSeedingErrors');
+      if (bErrors) {
+        bErrors.textContent = stats.errors || 0;
+        bErrors.className = (stats.errors || 0) > 0 ? 'badge bg-danger seeding-tab-count' : 'badge bg-dark seeding-tab-count';
+      }
+
+      const bActive = document.getElementById('badgeSeedingActive');
+      if (bActive) bActive.textContent = stats.seeding_active || 0;
+
+      const bStalled = document.getElementById('badgeSeedingStalled');
+      if (bStalled) bStalled.textContent = (stats.stalled || 0) + (stats.paused || 0);
+
+      // Subcounts
+      const scUnreg = document.getElementById('subcount_unregistered');
+      if (scUnreg) scUnreg.textContent = stats.unregistered || 0;
+
+      const scDel = document.getElementById('subcount_deleted');
+      if (scDel) scDel.textContent = stats.deleted || 0;
+
+      const scMissing = document.getElementById('subcount_missing');
+      if (scMissing) scMissing.textContent = stats.missing_files || 0;
+
+      const scConn = document.getElementById('subcount_connection');
+      if (scConn) scConn.textContent = (stats.connection || 0) + (stats.other_error || 0);
+
+      allSeedingItems = data.items || [];
+      seedingServerInfo = data.server || {};
+
+      renderSeedingTable();
+
+    } catch (err) {
+      if (loading) loading.classList.add('d-none');
+      if (alertBox) {
+        alertBox.className = 'alert alert-danger d-flex align-items-center gap-2 shadow-sm';
+        alertBox.innerHTML = `
+          <i class="bi bi-x-circle-fill fs-5"></i>
+          <div><strong>Error de red:</strong> No se pudieron cargar los datos de qBittorrent (${err.message}).</div>
+        `;
+        alertBox.classList.remove('d-none');
+      }
+    }
+  }
+
+  async function triggerSeedingRefresh() {
+    const icon = document.getElementById('iconRefreshSeeding');
+    const btn = document.getElementById('btnRefreshSeeding');
+    if (icon) icon.classList.add('spin');
+    if (btn) btn.disabled = true;
+
+    try {
+      await loadSeedingTorrents(true);
+      showToastNotification('Datos de qBittorrent actualizados correctamente');
+    } catch (err) {
+      console.error(err);
+      showToastNotification('Error al refrescar qBittorrent', 'warning');
+    } finally {
+      if (icon) icon.classList.remove('spin');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function copyAllSeedingTorrents() {
+    if (!allSeedingItems || allSeedingItems.length === 0) {
+      showToastNotification('No hay torrents para copiar', 'warning');
+      return;
+    }
+
+    const searchInput = document.getElementById('seedingSearchInput');
+    const searchVal = (searchInput ? searchInput.value : '').trim().toLowerCase();
+
+    let itemsToCopy = [...allSeedingItems];
+    if (currentSeedingFilter === 'errors') {
+      itemsToCopy = itemsToCopy.filter(item => item.has_error);
+      if (currentErrorSubfilter !== 'all') {
+        itemsToCopy = itemsToCopy.filter(item => item.error_category === currentErrorSubfilter);
+      }
+    } else if (currentSeedingFilter === 'active') {
+      itemsToCopy = itemsToCopy.filter(item => item.state === 'uploading' || item.state === 'forcedUP' || item.state === 'stalledUP');
+    } else if (currentSeedingFilter === 'stalled') {
+      itemsToCopy = itemsToCopy.filter(item => item.state === 'queuedUP' || item.state === 'queuedDL' || item.state.includes('paused'));
+    }
+
+    if (searchVal) {
+      itemsToCopy = itemsToCopy.filter(item =>
+        (item.name || '').toLowerCase().includes(searchVal) ||
+        (item.tracker_name || '').toLowerCase().includes(searchVal) ||
+        (item.error_message || '').toLowerCase().includes(searchVal)
+      );
+    }
+
+    if (itemsToCopy.length === 0) {
+      showToastNotification('No hay torrents en la vista actual para copiar', 'warning');
+      return;
+    }
+
+    const text = itemsToCopy.map(item => item.name).join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      showToastNotification(`${itemsToCopy.length} nombres copiados al portapapeles`);
+    }).catch(err => {
+      console.error('Error al copiar torrents:', err);
+    });
+  }
+
+  function copySingleTorrent(name, btn) {
+    if (!name) return;
+    navigator.clipboard.writeText(name).then(() => {
+      if (btn) {
+        const origHtml = btn.innerHTML;
+        btn.innerHTML = '<i class="bi bi-check2 text-success"></i>';
+        setTimeout(() => { btn.innerHTML = origHtml; }, 1500);
+      }
+      showToastNotification('Nombre copiado al portapapeles');
+    }).catch(err => {
+      console.error(err);
+    });
+  }
+
+  let pendingDeleteSeedingHash = null;
+  let seedingDeleteModalInstance = null;
+
+  function promptDeleteSeedingTorrent(hash, name, evt) {
+    if (evt) {
+      evt.stopPropagation();
+      evt.preventDefault();
+    }
+    pendingDeleteSeedingHash = hash;
+    const nameEl = document.getElementById('deleteSeedingTorrentName');
+    if (nameEl) nameEl.textContent = name;
+
+    const modalEl = document.getElementById('deleteSeedingModal');
+    if (modalEl && typeof bootstrap !== 'undefined') {
+      if (!seedingDeleteModalInstance) {
+        seedingDeleteModalInstance = new bootstrap.Modal(modalEl);
+      }
+      seedingDeleteModalInstance.show();
+    } else {
+      if (confirm(`¿Eliminar el sedeo de "${name}"?\n\nEl archivo NO se borrará del disco, solo se dejará de compartir en qBittorrent.`)) {
+        executeDeleteSeedingTorrent();
+      }
+    }
+  }
+
+  function updateSeedingBadgesAfterRemoval(removedItem) {
+    if (!removedItem) return;
+    const bAll = document.getElementById('badgeSeedingAll');
+    if (bAll) {
+      const cur = Math.max(0, parseInt(bAll.textContent || '0', 10) - 1);
+      bAll.textContent = cur;
+    }
+    if (removedItem.has_error) {
+      const bErrors = document.getElementById('badgeSeedingErrors');
+      if (bErrors) {
+        const curErr = Math.max(0, parseInt(bErrors.textContent || '0', 10) - 1);
+        bErrors.textContent = curErr;
+        bErrors.className = curErr > 0 ? 'badge bg-danger seeding-tab-count' : 'badge bg-dark seeding-tab-count';
+      }
+      if (removedItem.error_category === 'unregistered' || removedItem.error_label === 'No registrado') {
+        const scUnreg = document.getElementById('subcount_unregistered');
+        if (scUnreg) {
+          scUnreg.textContent = Math.max(0, parseInt(scUnreg.textContent || '0', 10) - 1);
+        }
+      }
+    }
+  }
+
+  async function executeDeleteSeedingTorrent() {
+    if (!pendingDeleteSeedingHash) return;
+    const hash = pendingDeleteSeedingHash;
+
+    const btn = document.getElementById('btnConfirmDeleteSeeding');
+    const icon = document.getElementById('iconConfirmDeleteSeeding');
+    const text = document.getElementById('textConfirmDeleteSeeding');
+
+    if (btn) btn.disabled = true;
+    if (icon) icon.className = 'spinner-border spinner-border-sm me-1';
+    if (text) text.textContent = 'Eliminando...';
+
+    try {
+      const res = await fetch('/api/seeding/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hash: hash })
+      });
+      const data = await res.json();
+
+      if (data.status === 'ok') {
+        if (seedingDeleteModalInstance) {
+          seedingDeleteModalInstance.hide();
+        }
+        showToastNotification('Sedeo eliminado. El archivo se conserva en el disco.', 'success');
+
+        const removedItem = allSeedingItems.find(it => it.hash === hash);
+        allSeedingItems = allSeedingItems.filter(it => it.hash !== hash);
+
+        updateSeedingBadgesAfterRemoval(removedItem);
+        renderSeedingTable();
+      } else {
+        showToastNotification(data.message || 'Error al eliminar el sedeo', 'warning');
+      }
+    } catch (err) {
+      console.error('Error al eliminar sedeo:', err);
+      showToastNotification('Error de conexión al eliminar el sedeo', 'warning');
+    } finally {
+      if (btn) btn.disabled = false;
+      if (icon) icon.className = 'bi bi-trash3';
+      if (text) text.textContent = 'Eliminar sedeo';
+      pendingDeleteSeedingHash = null;
+    }
+  }
+</script>
+{% endblock %}

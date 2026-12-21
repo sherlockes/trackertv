@@ -1,0 +1,27 @@
+services:
+  trackertv:
+    build: .
+    container_name: trackertv
+    environment:
+      - TZ=${TZ:-Europe/Madrid}
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+      - ./data:/app/data
+      - ./main.py:/app/main.py
+      - ./models.py:/app/models.py
+      - ./plex_indexer.py:/app/plex_indexer.py
+      - ./rss_engine.py:/app/rss_engine.py
+      - ./translations.py:/app/translations.py
+      - ./qbittorrent_client.py:/app/qbittorrent_client.py
+      - ./templates:/app/templates
+      - ./static:/app/static
+      - ../libplex/data:/app/libplex_data:ro
+      - ../rsstracker/data:/app/rsstracker_data:ro
+      - /home/sherlockes/logs:/app/logs:ro
+    networks:
+      - proxy
+    restart: unless-stopped
+
+networks:
+  proxy:
+    external: true

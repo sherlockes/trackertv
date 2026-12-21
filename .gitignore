@@ -1,0 +1,19 @@
+# Datos de la aplicación (base de datos con credenciales, logs, catálogos)
+data/
+*.db
+*.db-journal
+*.log
+*_catalog.csv
+qbittorrent_snapshot.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Entorno y editores
+.env
+.vscode/
+.idea/
+.DS_Store

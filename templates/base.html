@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="{{ (config.get('lang') if config else (global_cfg.get('lang') if global_cfg else 'es')) or 'es' }}" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}TrackerTV — Hub Unificado RSS & Plex Catalog{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <link href="/static/style.css?v=20261204_4" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+<!-- Single Line Top Navbar -->
+<nav class="navbar navbar-dark glass-nav sticky-top py-2">
+  <div class="container-fluid px-2 px-lg-4 d-flex align-items-center justify-content-between flex-nowrap">
+    <!-- 1. Logo / Brand (Identical layout with subtitle on mobile and PC) -->
+    <a class="navbar-brand fw-bold d-flex align-items-center gap-2 m-0 text-nowrap flex-shrink-0" href="/?tab=rss">
+      <span class="brand-icon"><i class="bi bi-tv-fill"></i></span>
+      <div class="d-flex flex-column lh-1">
+        <span>Tracker<span class="text-warning">TV</span></span>
+        <small class="text-muted" style="font-size: 0.65rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase;">Hub RSS & Plex</small>
+      </div>
+    </a>
+
+    <!-- 2. Active Tab Title (Centered in remaining space between Logo and Menu Button) -->
+    <div class="flex-grow-1 text-center px-2 min-w-0 text-nowrap overflow-hidden">
+      <span class="fs-5 fw-bold text-light text-truncate d-inline-block" style="max-width: 100%;">
+        {% if tab == 'libplex' %}
+          LibPlex
+        {% elif tab == 'missing' or request.url.path == '/missing' %}
+          Nuevos
+        {% elif tab == 'archive' or request.url.path == '/archive' %}
+          Archivar
+        {% elif tab == 'seeding' or request.url.path == '/seeding' %}
+          Sedeo
+        {% elif request.url.path == '/config' %}
+          Ajustes
+        {% elif '/feeds/' in request.url.path %}
+          Feed
+        {% elif request.url.path == '/logs' %}
+          Logs
+        {% else %}
+          Rss
+        {% endif %}
+      </span>
+    </div>
+
+    <!-- 3. Menu Button with Dropdown -->
+    <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
+      <div class="dropdown">
+        <button class="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1 px-2.5 py-1.5 fw-semibold border-secondary" 
+                type="button" id="navMenuDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Menú de Opciones">
+          <i class="bi bi-list fs-6"></i>
+          <span class="d-none d-md-inline">Menú</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end glass-modal shadow-lg border-secondary py-2" aria-labelledby="navMenuDropdown">
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/' and (tab == 'rss' or not tab) %}active{% endif %}" href="/?tab=rss">
+              <i class="bi bi-rss-fill text-info"></i> Rss
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/' and tab == 'libplex' %}active{% endif %}" href="/?tab=libplex">
+              <i class="bi bi-collection-play-fill text-warning"></i> LibPlex
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'missing' or request.url.path == '/missing' %}active{% endif %}" href="/missing">
+              <i class="bi bi-bell-fill text-danger"></i> Nuevos
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'archive' or request.url.path == '/archive' %}active{% endif %}" href="/archive">
+              <i class="bi bi-archive-fill text-primary"></i> Archivar
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'seeding' or request.url.path == '/seeding' %}active{% endif %}" href="/seeding">
+              <i class="bi bi-cloud-arrow-up-fill text-danger"></i> Sedeo
+            </a>
+          </li>
+          <li><hr class="dropdown-divider border-secondary-subtle my-1"></li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if '/feeds/new' in request.url.path %}active{% endif %}" href="/feeds/new">
+              <i class="bi bi-plus-circle-fill text-success"></i> + Nuevo Feed
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/config' %}active{% endif %}" href="/config">
+              <i class="bi bi-gear-fill text-warning"></i> Ajustes
+            </a>
+          </li>
+          <li>
+            <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/logs' %}active{% endif %}" href="/logs">
+              <i class="bi bi-terminal-fill text-accent"></i> Logs del Sistema
+            </a>
+          </li>
+          <li><hr class="dropdown-divider border-secondary-subtle my-1"></li>
+          <li>
+            <button class="dropdown-item d-flex align-items-center gap-2 text-warning" onclick="reloadCatalogUI()">
+              <i class="bi bi-arrow-clockwise"></i> Recargar Datos Catálogo
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</nav>
+
+<!-- Main Container -->
+<main class="container-fluid px-lg-4 pt-2 pb-4">
+  {% block content %}{% endblock %}
+</main>
+
+<!-- Footer -->
+<footer class="footer-bar text-center py-3 mt-auto border-top border-dark-subtle" style="background: rgba(11,15,25,0.7); backdrop-filter: blur(10px);">
+  <div class="container-fluid text-muted small d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2 px-lg-4">
+    <div>
+      &copy; {{ current_year or 2026 }} <strong>TrackerTV</strong> by 
+      <a href="https://mas.to/@sherlockes" target="_blank" rel="noopener noreferrer" class="text-warning text-decoration-none fw-bold">
+        @sherlockes
+      </a>
+    </div>
+    <div>
+      <span>Actualizado: {{ container_build_date or '2026-08-04' }}</span>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+
+  function reloadCatalogUI() {
+    fetch('/api/reload', { method: 'POST' })
+      .then(res => res.json())
+      .then(data => {
+        alert(data.message || 'Catálogo recargado.');
+        if (window.loadLibplexSeries) window.loadLibplexSeries();
+        if (window.loadLibplexMovies) window.loadLibplexMovies();
+      })
+      .catch(err => alert('Error recargando catálogo: ' + err));
+  }
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>
