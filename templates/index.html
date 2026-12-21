@@ -483,14 +483,14 @@
 <div class="row g-3">
   <div class="col-12">
     <!-- Server Status & Action Bar -->
-    <div class="glass-card p-2.5 p-sm-3 mb-3 shadow-sm">
+    <div class="glass-card p-3 p-sm-3 mb-3 shadow-sm">
       <!-- Line 1: qBittorrent label + IP/Host in the SAME line -->
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
         <div class="d-flex align-items-center gap-2">
           <label class="fw-semibold text-light small m-0 d-inline-flex align-items-center">
-            <i class="bi bi-cloud-arrow-up-fill text-warning me-1.5"></i>qBittorrent:
+            <i class="bi bi-cloud-arrow-up-fill text-warning me-2"></i>qBittorrent:
           </label>
-          <div class="d-inline-flex align-items-center gap-1.5 bg-dark px-2.5 py-1 rounded border border-secondary text-light">
+          <div class="d-inline-flex align-items-center gap-2 bg-dark px-3 py-1 rounded border border-secondary text-light">
             <span id="seedingStatusDot" class="status-dot bg-secondary"></span>
             <span class="fw-bold font-mono small" id="seedingHostLabel">{{ i18n.common.loading }}</span>
             <span class="text-muted small border-start border-secondary ps-2 ms-1 d-none d-md-inline" id="seedingServerSpeeds">-</span>
@@ -499,11 +499,11 @@
       </div>
 
       <!-- Line 2: Última actualización (izq) y Botón de actualizar (der) -->
-      <div class="d-flex align-items-center justify-content-between gap-2 pt-2 border-top border-secondary-subtle">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top border-secondary-subtle">
         <span class="text-muted small d-inline-flex align-items-center" id="seedingLastScanLabel">
-          <i class="bi bi-clock-history me-1.5 text-warning"></i><span id="seedingLastScanTime">{{ i18n.common.loading }}</span>
+          <i class="bi bi-clock-history me-2 text-warning"></i><span id="seedingLastScanTime">{{ i18n.common.loading }}</span>
         </span>
-        <button class="btn btn-sm btn-accent py-1 px-3 d-flex align-items-center gap-1.5 shadow-sm" id="btnRefreshSeeding" onclick="triggerSeedingRefresh()">
+        <button class="btn btn-sm btn-accent py-1 px-3 d-flex align-items-center gap-2 shadow-sm" id="btnRefreshSeeding" onclick="triggerSeedingRefresh()">
           <i class="bi bi-arrow-repeat" id="iconRefreshSeeding"></i>
           <span>{{ i18n.seeding.refresh }}</span>
         </button>
@@ -648,7 +648,7 @@
           </div>
           <div class="modal-body">
             <p class="text-light mb-2">{{ i18n.seeding.delete_confirm_question }}</p>
-            <div class="p-2.5 rounded bg-dark border border-secondary font-mono small text-break text-light mb-3" id="deleteSeedingTorrentName"></div>
+            <div class="p-3 rounded bg-dark border border-secondary font-mono small text-break text-light mb-3" id="deleteSeedingTorrentName"></div>
             <div class="alert alert-success d-flex align-items-center gap-2 py-2 px-3 mb-0" style="font-size: 0.85rem;">
               <i class="bi bi-shield-check fs-5 text-success flex-shrink-0"></i>
               <span><strong>{{ i18n.seeding.delete_confirm_strong }}</strong> {{ i18n.seeding.delete_confirm_rest }}</span>
@@ -656,7 +656,7 @@
           </div>
           <div class="modal-footer border-top border-secondary-subtle">
             <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ i18n.common.cancel }}</button>
-            <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1.5" id="btnConfirmDeleteSeeding" onclick="executeDeleteSeedingTorrent()">
+            <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-2" id="btnConfirmDeleteSeeding" onclick="executeDeleteSeedingTorrent()">
               <i class="bi bi-trash3" id="iconConfirmDeleteSeeding"></i>
               <span id="textConfirmDeleteSeeding">{{ i18n.seeding.delete_seeding }}</span>
             </button>
@@ -702,7 +702,7 @@
   <div class="col-3">
     <div class="stat-card">
       <div class="stat-icon">
-        <button id="btnRunAllGlobal" class="btn btn-accent btn-sm px-1.5 px-md-3 py-0.5 py-md-1 shadow-sm d-inline-flex align-items-center justify-content-center gap-1" onclick="runAllFeeds()" title="{{ i18n.dashboard.run_all_title }}">
+        <button id="btnRunAllGlobal" class="btn btn-accent btn-sm px-2 px-md-3 py-1 py-md-1 shadow-sm d-inline-flex align-items-center justify-content-center gap-1" onclick="runAllFeeds()" title="{{ i18n.dashboard.run_all_title }}">
           <i id="iconRunAllGlobal" class="bi bi-play-fill"></i>
           <span class="d-none d-sm-inline">{{ i18n.dashboard.run_now }}</span>
         </button>
@@ -2629,7 +2629,7 @@
     // Upload speed or uploaded total
     let uploadColHtml = '';
     if (item.upspeed && item.upspeed > 0) {
-      uploadColHtml = `<span class="badge bg-dark border border-success text-success font-mono"><i class="bi bi-lightning-charge-fill me-0.5"></i>${item.upspeed_human}</span>`;
+      uploadColHtml = `<span class="badge bg-dark border border-success text-success font-mono"><i class="bi bi-lightning-charge-fill me-1"></i>${item.upspeed_human}</span>`;
     } else {
       uploadColHtml = `<span class="text-muted small font-mono">${item.uploaded_human || '0 B'}</span>`;
     }
@@ -2725,7 +2725,7 @@
         unregisteredActionHtml = `
           <div class="mt-2 pt-2 border-top border-danger-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
             <span class="text-light-emphasis small" style="font-size: 0.76rem;">${I18N.seeding.stop_sharing}</span>
-            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-2.5 d-inline-flex align-items-center gap-1 shadow-sm" onclick="promptDeleteSeedingTorrent('${item.hash}', '${jsSafeName}', event)" title="${I18N.seeding.delete_client_title}">
+            <button type="button" class="btn btn-sm btn-outline-danger py-1 px-3 d-inline-flex align-items-center gap-1 shadow-sm" onclick="promptDeleteSeedingTorrent('${item.hash}', '${jsSafeName}', event)" title="${I18N.seeding.delete_client_title}">
               <i class="bi bi-trash3"></i>
               <span>${I18N.seeding.delete_seeding}</span>
             </button>
@@ -2735,7 +2735,7 @@
 
       detailsHtml = `
         <div class="p-2 rounded bg-danger-subtle text-danger border border-danger-subtle font-mono small text-break" style="font-size: 0.74rem; line-height: 1.35;">
-          <div class="fw-bold mb-0.5"><i class="bi bi-exclamation-triangle-fill me-1"></i>${fmtI18n(I18N.seeding.error_detail, {label: escapedErrLabel})}</div>
+          <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>${fmtI18n(I18N.seeding.error_detail, {label: escapedErrLabel})}</div>
           <div>&quot;${escapedErrMsg}&quot;</div>
           ${item.error_tracker_url ? `<div class="text-muted mt-1" style="font-size: 0.7rem;"><i class="bi bi-link-45deg"></i>${item.error_tracker_url}</div>` : ''}
           ${unregisteredActionHtml}
@@ -2892,7 +2892,7 @@
                 <strong>${I18N.seeding.server_offline_saved}</strong> ${fmtI18n(I18N.seeding.showing_saved, {date: data.fetched_at || I18N.seeding.previous})}
               </div>
             </div>
-            <button class="btn btn-sm btn-outline-warning py-1 px-2.5 text-nowrap d-flex align-items-center gap-1" onclick="triggerSeedingRefresh()">
+            <button class="btn btn-sm btn-outline-warning py-1 px-3 text-nowrap d-flex align-items-center gap-1" onclick="triggerSeedingRefresh()">
               <i class="bi bi-arrow-repeat"></i><span>${I18N.common.retry}</span>
             </button>
           `;
