@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{% block title %}TrackerTV — Hub Unificado RSS & Plex Catalog{% endblock %}</title>
+  <title>{% block title %}{{ i18n.nav.hub_title }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -33,17 +33,17 @@
         {% if tab == 'libplex' %}
           LibPlex
         {% elif tab == 'missing' or request.url.path == '/missing' %}
-          Nuevos
+          {{ i18n.nav.new_episodes }}
         {% elif tab == 'archive' or request.url.path == '/archive' %}
-          Archivar
+          {{ i18n.nav.archive }}
         {% elif tab == 'seeding' or request.url.path == '/seeding' %}
-          Sedeo
+          {{ i18n.nav.seeding }}
         {% elif request.url.path == '/config' %}
-          Ajustes
+          {{ i18n.nav.settings }}
         {% elif '/feeds/' in request.url.path %}
-          Feed
+          {{ i18n.nav.feed }}
         {% elif request.url.path == '/logs' %}
-          Logs
+          {{ i18n.nav.logs }}
         {% else %}
           Rss
         {% endif %}
@@ -54,9 +54,9 @@
     <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0">
       <div class="dropdown">
         <button class="btn btn-sm btn-outline-secondary dropdown-toggle d-inline-flex align-items-center gap-1 px-2.5 py-1.5 fw-semibold border-secondary" 
-                type="button" id="navMenuDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Menú de Opciones">
+                type="button" id="navMenuDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="{{ i18n.nav.menu_options }}">
           <i class="bi bi-list fs-6"></i>
-          <span class="d-none d-md-inline">Menú</span>
+          <span class="d-none d-md-inline">{{ i18n.nav.menu }}</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end glass-modal shadow-lg border-secondary py-2" aria-labelledby="navMenuDropdown">
           <li>
@@ -71,39 +71,39 @@
           </li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'missing' or request.url.path == '/missing' %}active{% endif %}" href="/missing">
-              <i class="bi bi-bell-fill text-danger"></i> Nuevos
+              <i class="bi bi-bell-fill text-danger"></i> {{ i18n.nav.new_episodes }}
             </a>
           </li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'archive' or request.url.path == '/archive' %}active{% endif %}" href="/archive">
-              <i class="bi bi-archive-fill text-primary"></i> Archivar
+              <i class="bi bi-archive-fill text-primary"></i> {{ i18n.nav.archive }}
             </a>
           </li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if tab == 'seeding' or request.url.path == '/seeding' %}active{% endif %}" href="/seeding">
-              <i class="bi bi-cloud-arrow-up-fill text-danger"></i> Sedeo
+              <i class="bi bi-cloud-arrow-up-fill text-danger"></i> {{ i18n.nav.seeding }}
             </a>
           </li>
           <li><hr class="dropdown-divider border-secondary-subtle my-1"></li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if '/feeds/new' in request.url.path %}active{% endif %}" href="/feeds/new">
-              <i class="bi bi-plus-circle-fill text-success"></i> + Nuevo Feed
+              <i class="bi bi-plus-circle-fill text-success"></i> {{ i18n.nav.new_feed }}
             </a>
           </li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/config' %}active{% endif %}" href="/config">
-              <i class="bi bi-gear-fill text-warning"></i> Ajustes
+              <i class="bi bi-gear-fill text-warning"></i> {{ i18n.nav.settings }}
             </a>
           </li>
           <li>
             <a class="dropdown-item d-flex align-items-center gap-2 {% if request.url.path == '/logs' %}active{% endif %}" href="/logs">
-              <i class="bi bi-terminal-fill text-accent"></i> Logs del Sistema
+              <i class="bi bi-terminal-fill text-accent"></i> {{ i18n.nav.system_logs }}
             </a>
           </li>
           <li><hr class="dropdown-divider border-secondary-subtle my-1"></li>
           <li>
             <button class="dropdown-item d-flex align-items-center gap-2 text-warning" onclick="reloadCatalogUI()">
-              <i class="bi bi-arrow-clockwise"></i> Recargar Datos Catálogo
+              <i class="bi bi-arrow-clockwise"></i> {{ i18n.nav.reload_catalog }}
             </button>
           </li>
         </ul>
@@ -127,23 +127,27 @@
       </a>
     </div>
     <div>
-      <span>Actualizado: {{ container_build_date or '2026-08-04' }}</span>
+      <span>{{ i18n.nav.updated }} {{ container_build_date or '2026-08-04' }}</span>
     </div>
   </div>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
+  const I18N = {{ (i18n or {}) | tojson | safe }};
+  function fmtI18n(template, vars) {
+    return String(template || '').replace(/\{(\w+)\}/g, (m, k) => (vars && vars[k] !== undefined ? vars[k] : m));
+  }
 
   function reloadCatalogUI() {
     fetch('/api/reload', { method: 'POST' })
       .then(res => res.json())
       .then(data => {
-        alert(data.message || 'Catálogo recargado.');
+        alert(data.message || I18N.nav.catalog_reloaded);
         if (window.loadLibplexSeries) window.loadLibplexSeries();
         if (window.loadLibplexMovies) window.loadLibplexMovies();
       })
-      .catch(err => alert('Error recargando catálogo: ' + err));
+      .catch(err => alert(fmtI18n(I18N.nav.catalog_reload_error, {error: err})));
   }
 </script>
 {% block scripts %}{% endblock %}

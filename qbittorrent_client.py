@@ -15,6 +15,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from translations import normalize_lang, translate
+
 logger = logging.getLogger("trackertv.qbittorrent")
 
 SNAPSHOT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "qbittorrent_snapshot.json")
@@ -49,10 +51,10 @@ _CACHE: Dict[str, Any] = {
 }
 
 
-def clean_tracker_name(url: Optional[str]) -> str:
+def clean_tracker_name(url: Optional[str], lang: str = "es") -> str:
     """Extract a clean, readable name from a tracker announce URL."""
     if not url:
-        return "Desconocido"
+        return translate(lang, "backend.tracker_unknown")
     url = url.strip()
     if url.startswith("** [") and url.endswith("] **"):
         # e.g. ** [DHT] ** or ** [PeX] **
@@ -105,6 +107,7 @@ class QBittorrentClient:
         username: str = "",
         password: str = "",
         timeout: float = 8.0,
+        lang: str = "es",
     ):
         clean_url = (base_url or "").strip().rstrip("/")
         if clean_url and not clean_url.startswith(("http://", "https://")):
@@ -116,6 +119,10 @@ class QBittorrentClient:
         self.sid_cookie: Optional[str] = None
         self.authenticated = False
         self.last_error: Optional[str] = None
+        self.lang = normalize_lang(lang)
+
+    def _t(self, key: str, **fmt) -> str:
+        return translate(self.lang, key, **fmt)
 
     def _get_headers(self) -> Dict[str, str]:
         headers = {
@@ -181,7 +188,7 @@ class QBittorrentClient:
     async def login(self, client: Optional[httpx.AsyncClient] = None) -> bool:
         """Authenticate against qBittorrent WebUI."""
         if not self.base_url:
-            self.last_error = "URL no configurada"
+            self.last_error = self._t("backend.qbt_url_not_set")
             return False
 
         should_close = False
@@ -206,7 +213,7 @@ class QBittorrentClient:
 
             # If credentials are empty and version failed, we cannot authenticate
             if not self.username and not self.password:
-                self.last_error = "Credenciales vacías"
+                self.last_error = self._t("backend.qbt_empty_credentials")
                 return False
 
             login_url = f"{self.base_url}/api/v2/auth/login"
@@ -238,15 +245,15 @@ class QBittorrentClient:
                     resp_text[:100],
                 )
                 if resp.status_code == 403 and "banned" in resp_text.lower():
-                    self.last_error = "Tu IP ha sido bloqueada temporalmente por qBittorrent tras varios intentos fallidos. Espera unos minutos o reinicia qBittorrent."
+                    self.last_error = self._t("backend.qbt_ip_banned")
                 elif resp.status_code in (401, 403) or "fails" in resp_text.lower():
-                    self.last_error = "Usuario o contraseña incorrectos en qBittorrent."
+                    self.last_error = self._t("backend.qbt_wrong_credentials")
                 else:
-                    self.last_error = f"Error en login qBittorrent (HTTP {resp.status_code}: {resp_text[:100]})."
+                    self.last_error = self._t("backend.qbt_login_error", status=resp.status_code, detail=resp_text[:100])
                 return False
         except Exception as exc:
             logger.error("qBittorrent login connection error: %s", exc)
-            self.last_error = f"Error de conexión: {str(exc)}"
+            self.last_error = self._t("backend.qbt_connection_error", error=str(exc))
             return False
         finally:
             if should_close:
@@ -257,7 +264,7 @@ class QBittorrentClient:
         if not self.base_url:
             return {
                 "ok": False,
-                "error": "URL de qBittorrent no configurada.",
+                "error": self._t("backend.qbt_url_not_configured_dot"),
             }
 
         async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
@@ -267,7 +274,7 @@ class QBittorrentClient:
                 if not logged_in and (self.username or self.password):
                     return {
                         "ok": False,
-                        "error": self.last_error or "Error de autenticación: Usuario o contraseña incorrectos en qBittorrent.",
+                        "error": self.last_error or self._t("backend.qbt_auth_error"),
                     }
 
                 # Fetch version
@@ -275,7 +282,7 @@ class QBittorrentClient:
                 if resp_ver.status_code != 200:
                     return {
                         "ok": False,
-                        "error": f"Acceso denegado (HTTP {resp_ver.status_code}). Verifica credenciales o permisos.",
+                        "error": self._t("backend.qbt_access_denied", status=resp_ver.status_code),
                     }
                 qbt_version = resp_ver.text.strip()
 
@@ -310,17 +317,17 @@ class QBittorrentClient:
             except httpx.ConnectError:
                 return {
                     "ok": False,
-                    "error": f"No se pudo conectar a {self.base_url}. Verifica que la máquina está encendida y el puerto es accesible.",
+                    "error": self._t("backend.qbt_cannot_connect", url=self.base_url),
                 }
             except httpx.TimeoutException:
                 return {
                     "ok": False,
-                    "error": f"Tiempo de espera agotado al conectar a {self.base_url}.",
+                    "error": self._t("backend.qbt_timeout_connect", url=self.base_url),
                 }
             except Exception as exc:
                 return {
                     "ok": False,
-                    "error": f"Error inesperado al conectar con qBittorrent: {str(exc)}",
+                    "error": self._t("backend.qbt_unexpected_error", error=str(exc)),
                 }
 
     async def delete_torrent(self, torrent_hash: str, delete_files: bool = False) -> Dict[str, Any]:
@@ -329,18 +336,18 @@ class QBittorrentClient:
         delete_files=False guarantees only the torrent is removed from qBittorrent without deleting files from disk.
         """
         if not self.base_url:
-            return {"status": "error", "message": "URL de qBittorrent no configurada."}
+            return {"status": "error", "message": self._t("backend.qbt_url_not_configured_dot")}
 
         # Normalize hashes (support single hash or pipe/comma separated)
         hashes_list = [h.strip() for h in re.split(r"[,|]+", str(torrent_hash)) if h.strip()]
         if not hashes_list:
-            return {"status": "error", "message": "Hash de torrent no válido."}
+            return {"status": "error", "message": self._t("backend.qbt_invalid_hash")}
         hashes_str = "|".join(hashes_list)
 
         async with httpx.AsyncClient(timeout=self.timeout, verify=False) as client:
             try:
                 if not self.authenticated and not await self.login(client):
-                    return {"status": "error", "message": self.last_error or "Error de autenticación con qBittorrent."}
+                    return {"status": "error", "message": self.last_error or self._t("backend.qbt_auth_failed")}
 
                 payload = {
                     "hashes": hashes_str,
@@ -372,18 +379,18 @@ class QBittorrentClient:
                         save_persisted_snapshot(_CACHE["data"])
 
                     clear_qbittorrent_cache()
-                    return {"status": "ok", "message": "Sedeo eliminado de qBittorrent (archivo conservado en disco)"}
+                    return {"status": "ok", "message": self._t("backend.qbt_deleted_ok")}
                 else:
-                    err_msg = f"Error al eliminar de qBittorrent (HTTP {resp.status_code}): {resp.text.strip()[:100]}"
+                    err_msg = self._t("backend.qbt_delete_error", status=resp.status_code, detail=resp.text.strip()[:100])
                     logger.warning(err_msg)
                     return {"status": "error", "message": err_msg}
             except httpx.ConnectError:
-                return {"status": "error", "message": "No se pudo conectar con el servidor qBittorrent."}
+                return {"status": "error", "message": self._t("backend.qbt_cannot_connect_server")}
             except httpx.TimeoutException:
-                return {"status": "error", "message": "Tiempo de espera agotado al comunicar con qBittorrent."}
+                return {"status": "error", "message": self._t("backend.qbt_timeout_server")}
             except Exception as exc:
                 logger.error("Error deleting torrent %s: %s", hashes_str, exc)
-                return {"status": "error", "message": f"Error: {str(exc)}"}
+                return {"status": "error", "message": self._t("backend.qbt_generic_error", error=str(exc))}
 
     async def get_seeding_overview(self, force_refresh: bool = False) -> Dict[str, Any]:
         """Fetch all shared torrents, detect tracker errors, and build summary statistics."""
@@ -403,14 +410,14 @@ class QBittorrentClient:
                 res["server"]["error_message"] = error_reason
                 res["status"] = "ok"
                 res["offline"] = True
-                res["warning_message"] = (
-                    f"El servidor qBittorrent está apagado o no responde. "
-                    f"Mostrando los datos guardados de la última sincronización ({res.get('fetched_at', 'anterior')})."
+                res["warning_message"] = self._t(
+                    "backend.qbt_offline_saved",
+                    date=res.get('fetched_at', self._t("backend.qbt_previous")),
                 )
                 return res
             return {
                 "status": "error",
-                "message": f"Servidor qBittorrent no accesible: {error_reason}. No hay datos guardados de sincronizaciones anteriores.",
+                "message": self._t("backend.qbt_unreachable_no_saved", reason=error_reason),
                 "items": [],
                 "stats": {"total": 0, "errors": 0},
                 "server": {"connected": False, "url": self.base_url},
@@ -419,7 +426,7 @@ class QBittorrentClient:
         if not self.base_url:
             return {
                 "status": "error",
-                "message": "URL de qBittorrent no configurada. Ve a Ajustes para configurarla.",
+                "message": self._t("backend.qbt_url_not_configured_go_settings"),
                 "items": [],
                 "stats": {"total": 0, "errors": 0},
                 "server": {"connected": False, "url": ""},
@@ -430,12 +437,12 @@ class QBittorrentClient:
                 # Login if needed
                 logged_in = await self.login(client)
                 if not logged_in and (self.username or self.password):
-                    err = self.last_error or "Error de autenticación o conexión"
+                    err = self.last_error or self._t("backend.qbt_auth_or_connection_error")
                     if any(w in err.lower() for w in ["conexión", "connection", "connect", "timed out", "timeout", "refused", "apagado", "no configurada"]):
                         return get_fallback_snapshot(err)
                     return {
                         "status": "error",
-                        "message": "No se pudo autenticar con qBittorrent. Revisa el usuario y contraseña en Ajustes.",
+                        "message": self._t("backend.qbt_cannot_authenticate"),
                         "items": [],
                         "stats": {"total": 0, "errors": 0},
                         "server": {"connected": False, "url": self.base_url},
@@ -455,7 +462,7 @@ class QBittorrentClient:
                 if resp_torrents.status_code != 200:
                     return {
                         "status": "error",
-                        "message": f"Error al consultar torrents de qBittorrent (HTTP {resp_torrents.status_code}).",
+                        "message": self._t("backend.qbt_torrents_query_error", status=resp_torrents.status_code),
                         "items": [],
                         "stats": {"total": 0, "errors": 0},
                         "server": {"connected": False, "url": self.base_url},
@@ -506,7 +513,7 @@ class QBittorrentClient:
 
                 for idx, t in enumerate(raw_torrents):
                     raw_state = t.get("state", "unknown")
-                    name = t.get("name", "Sin nombre")
+                    name = t.get("name", self._t("backend.qbt_no_name"))
                     size = t.get("total_size") or t.get("size") or 0
                     uploaded = t.get("uploaded", 0)
                     upspeed = t.get("upspeed", 0)
@@ -514,7 +521,7 @@ class QBittorrentClient:
                     ratio = round(float(t.get("ratio", 0.0)), 2)
                     progress = float(t.get("progress", 0.0))
                     main_tracker_url = t.get("tracker", "")
-                    tracker_display = clean_tracker_name(main_tracker_url)
+                    tracker_display = clean_tracker_name(main_tracker_url, lang=self.lang)
 
                     stats["total_size_bytes"] += size
                     stats["total_uploaded_bytes"] += uploaded
@@ -529,9 +536,9 @@ class QBittorrentClient:
                     ]
 
                     # If main tracker is DHT/internal or unknown, prefer the first real tracker
-                    if (not main_tracker_url or main_tracker_url.startswith("**") or tracker_display in ("Desconocido", "DHT", "PeX", "LSD")) and real_trackers:
+                    if (not main_tracker_url or main_tracker_url.startswith("**") or tracker_display in ("Desconocido", "Unknown", "DHT", "PeX", "LSD")) and real_trackers:
                         main_tracker_url = real_trackers[0].get("url", "")
-                        tracker_display = clean_tracker_name(main_tracker_url)
+                        tracker_display = clean_tracker_name(main_tracker_url, lang=self.lang)
 
                     # Error classification
                     has_error = False
@@ -544,13 +551,13 @@ class QBittorrentClient:
                     if raw_state == "missingFiles":
                         has_error = True
                         error_category = "missing_files"
-                        error_label = "Faltan archivos"
-                        error_message = "Faltan los archivos de datos en el almacenamiento."
+                        error_label = self._t("backend.qbt_missing_files_label")
+                        error_message = self._t("backend.qbt_missing_files_msg")
                     elif raw_state == "error":
                         has_error = True
                         error_category = "other"
-                        error_label = "Error interno"
-                        error_message = "Error en el estado del torrent."
+                        error_label = self._t("backend.qbt_internal_error_label")
+                        error_message = self._t("backend.qbt_torrent_state_error")
 
                     # Check if at least one real tracker is active and working (status 2 = working, 3 = updating)
                     has_working_tracker = any(
@@ -581,32 +588,32 @@ class QBittorrentClient:
                             if is_tracker_error:
                                 has_error = True
                                 error_tracker_url = tr_url
-                                error_message = tr_msg or "Error de conexión con el tracker"
+                                error_message = tr_msg or self._t("backend.qbt_tracker_connection_error")
 
                                 # Categorize tracker error message
                                 if any(w in lower_msg for w in ["not registered", "unregistered", "rejected", "no registrado"]):
                                     error_category = "unregistered"
-                                    error_label = "No registrado"
+                                    error_label = self._t("backend.qbt_unregistered_label")
                                 elif any(w in lower_msg for w in ["deleted", "eliminado", "not found", "ha sido borrado"]):
                                     error_category = "deleted"
-                                    error_label = "Eliminado"
+                                    error_label = self._t("backend.qbt_deleted_label")
                                 elif any(w in lower_msg for w in ["http", "response", "timeout", "timed out", "refused", "connect", "no response", "bad gateway", "502", "504", "host not found"]):
                                     error_category = "connection"
                                     error_label = "Red / HTTP"
                                 else:
                                     if not error_category:
                                         error_category = "other"
-                                        error_label = "Fallo de tracker"
+                                        error_label = self._t("backend.qbt_tracker_error_label")
                                 break
 
                     # If torrent main tracker was missing but had trackers, use first valid
-                    if (not tracker_display or tracker_display == "Desconocido") and real_trackers:
+                    if (not tracker_display or tracker_display in ("Desconocido", "Unknown")) and real_trackers:
                         main_tracker_url = real_trackers[0].get("url", "")
-                        tracker_display = clean_tracker_name(main_tracker_url)
+                        tracker_display = clean_tracker_name(main_tracker_url, lang=self.lang)
 
                     # Map state labels & badge classes
                     if has_error:
-                        state_label = "Error"
+                        state_label = self._t("backend.qbt_state_error")
                         state_badge = "danger"
                         stats["errors"] += 1
                         if error_category == "unregistered":
@@ -621,24 +628,24 @@ class QBittorrentClient:
                             stats["other_error"] += 1
                     elif raw_state in ("uploading", "forcedUP", "stalledUP"):
                         if upspeed > 0 or raw_state == "uploading":
-                            state_label = "Subiendo"
+                            state_label = self._t("backend.qbt_state_uploading")
                         else:
-                            state_label = "Sedeando"
+                            state_label = self._t("backend.qbt_state_seeding")
                         state_badge = "success"
                         stats["seeding_active"] += 1
                     elif raw_state in ("queuedUP", "queuedDL"):
-                        state_label = "En cola"
+                        state_label = self._t("backend.qbt_state_queued")
                         state_badge = "info"
                         stats["stalled"] += 1
                     elif raw_state in ("pausedUP", "pausedDL"):
-                        state_label = "Pausado"
+                        state_label = self._t("backend.qbt_state_paused")
                         state_badge = "secondary"
                         stats["paused"] += 1
                     elif raw_state in ("checkingUP", "checkingDL", "checkingResumeData"):
-                        state_label = "Comprobando"
+                        state_label = self._t("backend.qbt_state_checking")
                         state_badge = "warning"
                     elif "DL" in raw_state:
-                        state_label = "Descargando"
+                        state_label = self._t("backend.qbt_state_downloading")
                         state_badge = "primary"
                     else:
                         state_label = raw_state.capitalize()
@@ -710,10 +717,10 @@ class QBittorrentClient:
 
             except httpx.ConnectError as exc:
                 logger.warning("qBittorrent connection error: %s", exc)
-                return get_fallback_snapshot("Conexión rechazada o servidor apagado")
+                return get_fallback_snapshot(self._t("backend.qbt_connection_refused"))
             except httpx.TimeoutException as exc:
                 logger.warning("qBittorrent timeout error: %s", exc)
-                return get_fallback_snapshot("Tiempo de espera agotado")
+                return get_fallback_snapshot(self._t("backend.qbt_timeout"))
             except Exception as exc:
                 logger.error("Error retrieving qBittorrent data: %s", exc)
                 return get_fallback_snapshot(str(exc))

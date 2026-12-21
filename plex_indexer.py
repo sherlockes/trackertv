@@ -14,6 +14,7 @@ from datetime import datetime
 from typing import List, Tuple, Dict, Any, Optional
 
 from models import ArchiveCandidate, CatalogItem, EpisodeAirdatesCache, GlobalConfig, SeriesYearsCache, SessionLocal
+from translations import normalize_lang, translate
 
 
 def resolve_and_cache_episode_airdates(title: str):
@@ -375,13 +376,13 @@ def index_csv_files() -> int:
         conn.close()
 
 
-def check_plex_server_online(url: str, token: str, timeout: float = 3.0) -> Tuple[bool, str]:
+def check_plex_server_online(url: str, token: str, timeout: float = 3.0, lang: str = "es") -> Tuple[bool, str]:
     """
     Pings a Plex server using its URL and Token with a short timeout.
     Returns (is_online: bool, message: str).
     """
     if not url or not url.strip():
-        return False, "URL no configurada"
+        return False, translate(lang, "backend.plex_url_not_configured")
 
     clean_url = url.strip().rstrip("/")
     ping_url = f"{clean_url}/identity"
@@ -393,10 +394,10 @@ def check_plex_server_online(url: str, token: str, timeout: float = 3.0) -> Tupl
         req = urllib.request.Request(ping_url, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
-                return True, "Servidor en línea"
-            return False, f"Respuesta HTTP {resp.status}"
+                return True, translate(lang, "backend.plex_server_online")
+            return False, translate(lang, "backend.plex_http_response", status=resp.status)
     except Exception as exc:
-        return False, f"Servidor apagado o inaccesible ({exc})"
+        return False, translate(lang, "backend.plex_server_offline", error=exc)
 
 
 def fetch_plex_server_catalog_api(url: str, token: str, server_name: str, timeout: float = 12.0) -> List[Tuple[Any, ...]]:
@@ -749,24 +750,24 @@ def format_size_bytes(size: int) -> str:
     return f"{s:.1f} PB"
 
 
-def format_relative_time(timestamp: int) -> str:
-    """Formats unix timestamp into human-readable relative Spanish time."""
+def format_relative_time(timestamp: int, lang: str = "es") -> str:
+    """Formats unix timestamp into human-readable relative time."""
     if not timestamp:
         return ""
     diff = int(time.time()) - int(timestamp)
     if diff < 0:
-        return "reciente"
+        return translate(lang, "backend.relative_recent")
     days = diff // 86400
     if days == 0:
         hours = diff // 3600
-        return f"hace {hours} h" if hours > 0 else "hace unos minutos"
+        return translate(lang, "backend.relative_hours_ago", count=hours) if hours > 0 else translate(lang, "backend.relative_minutes_ago")
     if days < 30:
-        return f"hace {days} días" if days > 1 else "ayer"
+        return translate(lang, "backend.relative_days_ago", count=days) if days > 1 else translate(lang, "backend.relative_yesterday")
     months = days // 30
     if months < 12:
-        return f"hace {months} meses" if months > 1 else "hace 1 mes"
+        return translate(lang, "backend.relative_months_ago", count=months) if months > 1 else translate(lang, "backend.relative_one_month_ago")
     years = days // 365
-    return f"hace {years} años" if years > 1 else "hace 1 año"
+    return translate(lang, "backend.relative_years_ago", count=years) if years > 1 else translate(lang, "backend.relative_one_year_ago")
 
 
 def get_configured_plex_servers(db: Optional[Any] = None, check_online: bool = False) -> List[Dict[str, Any]]:
@@ -818,7 +819,7 @@ def get_configured_plex_servers(db: Optional[Any] = None, check_online: bool = F
             db.close()
 
 
-def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "") -> Dict[str, Any]:
+def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "", lang: str = "es") -> Dict[str, Any]:
     """
     Fallback when Plex server is offline.
     Uses existing archive_candidates cache if available,
@@ -842,7 +843,7 @@ def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "") 
                 "total_records": len(existing_recs),
                 "candidates_count": cand_cnt,
                 "archived_count": arch_cnt,
-                "message": f"Servidor Plex sin conexión ({ping_msg}). Mostrando últimos candidatos en caché ({cand_cnt})."
+                "message": translate(lang, "backend.archive_offline_cached", ping=ping_msg, count=cand_cnt)
             }
 
         # Check if catalog has items for this server; if not, look for CSV file
@@ -958,7 +959,7 @@ def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "") 
                 except Exception:
                     pass
 
-            extra_info = f"{total_eps} eps ({seasons} temp)" if is_watched else f"{watched_eps}/{total_eps} eps ({seasons} temp)"
+            extra_info = translate(lang, "backend.extra_info_eps", count=total_eps, seasons=seasons) if is_watched else translate(lang, "backend.extra_info_eps_progress", watched=watched_eps, count=total_eps, seasons=seasons)
             new_records.append(ArchiveCandidate(
                 server_name=s_name,
                 tipo="serie",
@@ -987,7 +988,7 @@ def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "") 
                 "total_records": cand_cnt,
                 "candidates_count": cand_cnt,
                 "archived_count": 0,
-                "message": f"Servidor Plex sin conexión ({ping_msg}). Candidatos cargados desde catálogo CSV ({cand_cnt} encontrados)."
+                "message": translate(lang, "backend.archive_offline_csv", ping=ping_msg, count=cand_cnt)
             }
         else:
             return {
@@ -995,16 +996,16 @@ def _scan_archive_candidates_csv_fallback(server_name: str, ping_msg: str = "") 
                 "mode": "none",
                 "server": server_name,
                 "server_online": False,
-                "message": f"Servidor '{server_name}' sin conexión ({ping_msg}) y sin registros vistos en catálogo CSV."
+                "message": translate(lang, "backend.archive_offline_no_csv", server=server_name, ping=ping_msg)
             }
     except Exception as exc:
         db.rollback()
-        return {"status": "error", "message": f"Error procesando fallback CSV: {exc}", "server": server_name}
+        return {"status": "error", "message": translate(lang, "backend.archive_csv_error", error=exc), "server": server_name}
     finally:
         db.close()
 
 
-def scan_archive_candidates_for_server(server_name: str) -> Dict[str, Any]:
+def scan_archive_candidates_for_server(server_name: str, lang: str = "es") -> Dict[str, Any]:
     """
     Scans Plex server via API for watched movies and complete watched series.
     Categorizes them as candidates (in /video/) or already archived (outside /video/).
@@ -1026,20 +1027,20 @@ def scan_archive_candidates_for_server(server_name: str) -> Dict[str, Any]:
         if not isinstance(servers, list):
             servers = []
     except Exception as exc:
-        return {"status": "error", "message": f"Error leyendo configuración de servidores: {exc}", "server": server_name}
+        return {"status": "error", "message": translate(lang, "backend.archive_config_error", error=exc), "server": server_name}
 
     srv_info = next((s for s in servers if s.get("name", "").lower().strip() == server_name.lower().strip()), None)
     if not srv_info:
-        return _scan_archive_candidates_csv_fallback(server_name, "Servidor no encontrado en configuración")
+        return _scan_archive_candidates_csv_fallback(server_name, translate(lang, "backend.archive_server_not_found"), lang=lang)
 
     url = srv_info.get("url", "").strip()
     token = srv_info.get("token", "").strip()
     if not url:
-        return _scan_archive_candidates_csv_fallback(server_name, "URL no configurada")
+        return _scan_archive_candidates_csv_fallback(server_name, translate(lang, "backend.plex_url_not_configured"), lang=lang)
 
-    is_online, ping_msg = check_plex_server_online(url, token, timeout=3.0)
+    is_online, ping_msg = check_plex_server_online(url, token, timeout=3.0, lang=lang)
     if not is_online:
-        return _scan_archive_candidates_csv_fallback(server_name, ping_msg)
+        return _scan_archive_candidates_csv_fallback(server_name, ping_msg, lang=lang)
 
     clean_url = url.rstrip("/")
     headers = {"Accept": "application/json"}
@@ -1162,7 +1163,7 @@ def scan_archive_candidates_for_server(server_name: str) -> Dict[str, Any]:
                         added_at = min((ep["added_at"] for ep in eps if ep["added_at"]), default=0)
 
                     file_path = next((f for f in all_files if "/video/" in f.lower()), all_files[0])
-                    extra_info = f"{leaf_count} eps ({child_count} temp)" if is_watched else f"{viewed_count}/{leaf_count} eps ({child_count} temp)"
+                    extra_info = translate(lang, "backend.extra_info_eps", count=leaf_count, seasons=child_count) if is_watched else translate(lang, "backend.extra_info_eps_progress", watched=viewed_count, count=leaf_count, seasons=child_count)
 
                     new_records.append(ArchiveCandidate(
                         server_name=s_name,
@@ -1192,7 +1193,7 @@ def scan_archive_candidates_for_server(server_name: str) -> Dict[str, Any]:
         db.commit()
     except Exception as exc:
         db.rollback()
-        return {"status": "error", "message": f"Error guardando en base de datos: {exc}", "server": server_name}
+        return {"status": "error", "message": translate(lang, "backend.archive_db_error", error=exc), "server": server_name}
     finally:
         db.close()
 
@@ -1205,7 +1206,7 @@ def scan_archive_candidates_for_server(server_name: str) -> Dict[str, Any]:
     }
 
 
-def get_archive_candidates(server_name: str, tipo: str = "todos", watched: bool = True, limit: int = 10, db: Optional[Any] = None) -> Dict[str, Any]:
+def get_archive_candidates(server_name: str, tipo: str = "todos", watched: bool = True, limit: int = 10, db: Optional[Any] = None, lang: str = "es") -> Dict[str, Any]:
     """
     Retrieves the top archive candidates for a server, filtered by watched status.
     If no records exist yet in the database for this server, triggers a scan.
@@ -1229,7 +1230,7 @@ def get_archive_candidates(server_name: str, tipo: str = "todos", watched: bool 
         server_online = True
         scan_mode = "api"
         if cached_count == 0 or (not want_watched and unwatched_count == 0):
-            scan_res = scan_archive_candidates_for_server(s_name)
+            scan_res = scan_archive_candidates_for_server(s_name, lang=lang)
             server_online = scan_res.get("server_online", scan_res.get("status") == "ok")
             scan_msg = scan_res.get("message")
             scan_mode = scan_res.get("mode", "api")
@@ -1329,11 +1330,11 @@ def get_archive_candidates(server_name: str, tipo: str = "todos", watched: bool 
                 "year": it.year,
                 "added_at": it.added_at,
                 "added_at_formatted": dt_formatted,
-                "added_at_relative": format_relative_time(it.added_at),
+                "added_at_relative": format_relative_time(it.added_at, lang=lang),
                 "size_bytes": it.size_bytes,
                 "size_formatted": format_size_bytes(it.size_bytes) if (it.size_bytes and it.size_bytes > 0) else ("—" if not it.size_bytes else "0 B"),
                 "file_path": it.file_path,
-                "extra_info": it.extra_info,
+                "extra_info": (re.sub(r"\btemp\)$", "seasons)", it.extra_info or "") if normalize_lang(lang) == "en" else re.sub(r"\bseasons\)$", "temp)", it.extra_info or "")),
                 "is_archived": it.is_archived,
                 "is_watched": it.is_watched,
             })

@@ -55,12 +55,12 @@
         <!-- Telegram credentials per feed override -->
         <div class="row g-3 mb-3 pt-2 border-top border-secondary-subtle">
           <div class="col-md-6">
-            <label for="telegram_token" class="form-label text-muted">Token Bot Telegram (Opcional - Sobreescribe global)</label>
+            <label for="telegram_token" class="form-label text-muted">{{ i18n.edit_extra.telegram_token_label }}</label>
             <input type="password" class="form-control font-mono" id="telegram_token" name="telegram_token"
-                   value="{{ feed.telegram_token if (is_edit and feed.telegram_token) else '' }}" placeholder="Token especifico para esta fuente..." />
+                   value="{{ feed.telegram_token if (is_edit and feed.telegram_token) else '' }}" placeholder="{{ i18n.edit_extra.telegram_token_placeholder }}" />
           </div>
           <div class="col-md-6">
-            <label for="chat_id" class="form-label text-muted">Chat ID Telegram (Opcional - Sobreescribe global)</label>
+            <label for="chat_id" class="form-label text-muted">{{ i18n.edit_extra.telegram_chat_label }}</label>
             <input type="text" class="form-control font-mono" id="chat_id" name="chat_id"
                    value="{{ feed.chat_id if (is_edit and feed.chat_id) else '' }}" placeholder="-1001234567890" />
           </div>
@@ -96,7 +96,7 @@
         <div class="mb-3">
           <label for="wizTitle" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_title }}</label>
           <input type="text" class="form-control font-mono" id="wizTitle" 
-                 value="[PACK] La Casa del Dragón - Temp.1 [Dual] [1080p] - TorrentDescarga" oninput="updateWizAll()" />
+                 value="{{ i18n.edit_extra.example_title }}" oninput="updateWizAll()" />
         </div>
         <div class="mb-3">
           <label for="wizContent" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_html }}</label>
@@ -110,7 +110,7 @@
         <div class="mb-3">
           <label for="wizGuid" class="form-label small mb-1 fw-semibold text-warning">{{ i18n.edit.wiz_example_guid }}</label>
           <input type="text" class="form-control font-mono" id="wizGuid" 
-                 value="12345" oninput="updateWizAll()" placeholder="ej: 17481" />
+                 value="12345" oninput="updateWizAll()" placeholder="{{ i18n.edit_extra.guid_placeholder }}" />
         </div>
 
         <hr class="border-secondary my-3" />
@@ -153,13 +153,13 @@
                      placeholder="." style="width: 50px; height: 24px;" oninput="updateWizAll()" />
               <span class="small text-muted">{{ i18n.edit.wiz_replace_to }}</span>
               <input type="text" class="form-control form-control-sm font-mono py-0 px-2" id="txtWizReplaceWith" 
-                     placeholder="(vacio)" style="width: 60px; height: 24px;" oninput="updateWizAll()" />
+                     placeholder="{{ i18n.edit_extra.empty_placeholder }}" style="width: 60px; height: 24px;" oninput="updateWizAll()" />
             </div>
 
             <div class="mt-3">
               <div class="small text-muted mb-1">{{ i18n.edit.wiz_clean_preview }}</div>
               <div class="p-2 rounded font-mono small text-success border border-success-subtle bg-success-subtle bg-opacity-10" id="wizCleanPreview">
-                La Casa del Dragón - Temp.1
+                {{ i18n.edit_extra.example_clean_title }}
               </div>
             </div>
           </div>
@@ -213,7 +213,7 @@
               <label class="form-label small mb-1">{{ i18n.edit.wiz_prefix_label }}</label>
               <div class="input-group input-group-sm" style="max-width: 500px;">
                 <input type="text" class="form-control font-mono" id="link_guid_prefix" name="link_guid_prefix"
-                       value="{{ feed.link_guid_prefix or '' if is_edit else '' }}" placeholder="https://www.ejemplo.org/torrents/" oninput="updateWizAll()" />
+                       value="{{ feed.link_guid_prefix or '' if is_edit else '' }}" placeholder="{{ i18n.edit_extra.guid_prefix_placeholder }}" oninput="updateWizAll()" />
                 <button class="btn btn-secondary btn-sm px-2" type="button" onclick="autoDetectPrefix()">
                   <i class="bi bi-magic"></i> Auto
                 </button>
@@ -224,12 +224,12 @@
 
         <!-- TELEGRAM PREVIEW BUBBLE -->
         <div class="mb-0 mt-4 pt-3 border-top border-secondary">
-          <span class="badge bg-info mb-2"><i class="bi bi-telegram me-1"></i>Vista Previa Telegram</span>
+          <span class="badge bg-info mb-2"><i class="bi bi-telegram me-1"></i>{{ i18n.edit_extra.telegram_preview }}</span>
           <div class="p-3 rounded border border-info-subtle bg-info-subtle bg-opacity-10">
             <div class="telegram-preview-bubble">
               <span class="telegram-sender text-info font-bold small">RSS Tracker Bot</span>
               <div class="telegram-text mt-1">
-                <a href="#" target="_blank" class="text-warning text-decoration-underline fw-bold" id="telegramLinkPreview">La Casa del Dragón - Temp.1 (15.2 GB)</a>
+                <a href="#" target="_blank" class="text-warning text-decoration-underline fw-bold" id="telegramLinkPreview">{{ i18n.edit_extra.example_preview_link }}</a>
               </div>
             </div>
           </div>
@@ -276,7 +276,7 @@
     selectorDiv.classList.add('d-none');
 
     if (!url) {
-      errSpan.textContent = 'Escribe la URL del feed RSS primero.';
+      errSpan.textContent = I18N.edit_extra.js_enter_rss_url;
       errSpan.classList.remove('d-none');
       spinner.classList.add('d-none');
       return;
@@ -287,10 +287,10 @@
       const res = await fetch('/api/fetch-feed-items?url=' + encodeURIComponent(url) + '&custom_headers=' + encodeURIComponent(customHeaders));
       const data = await res.json();
       if (data.error) {
-        errSpan.textContent = 'Error RSS: ' + data.error;
+        errSpan.textContent = I18N.edit_extra.js_rss_error + data.error;
         errSpan.classList.remove('d-none');
       } else if (!data.items || data.items.length === 0) {
-        errSpan.textContent = 'No se encontraron elementos.';
+        errSpan.textContent = I18N.edit_extra.js_no_items;
         errSpan.classList.remove('d-none');
       } else {
         realFeedItems = data.items;
@@ -305,7 +305,7 @@
         applyWizRealItem();
       }
     } catch (err) {
-      errSpan.textContent = 'Error de red: ' + err.message;
+      errSpan.textContent = I18N.edit_extra.js_network_error + err.message;
       errSpan.classList.remove('d-none');
     } finally {
       spinner.classList.add('d-none');
@@ -375,7 +375,7 @@
       } catch(e) {}
     }
 
-    document.getElementById('wizCleanPreview').textContent = title || '(Vacío)';
+    document.getElementById('wizCleanPreview').textContent = title || I18N.edit.js_empty;
     document.getElementById('title_regex_clean').value = patterns.join('|');
     document.getElementById('title_transform_regex').value = doReplace ? replaceFind : '';
     document.getElementById('title_transform_replace').value = doReplace ? replaceWith : '';
@@ -387,7 +387,7 @@
     const format = document.getElementById('selWizExtractFormat').value;
 
     if (!label) {
-      document.getElementById('wizExtractPreview').textContent = 'Palabra requerida';
+      document.getElementById('wizExtractPreview').textContent = I18N.edit.js_word_required;
       document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
       document.getElementById('size_regex_extract').value = '';
       return;
@@ -411,11 +411,11 @@
         document.getElementById('wizExtractPreview').textContent = match[1].trim();
         document.getElementById('wizExtractPreviewBox').className = 'badge bg-success';
       } else {
-        document.getElementById('wizExtractPreview').textContent = 'No encontrado';
+        document.getElementById('wizExtractPreview').textContent = I18N.edit.js_not_found;
         document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
       }
     } catch (err) {
-      document.getElementById('wizExtractPreview').textContent = 'Error en patrón';
+      document.getElementById('wizExtractPreview').textContent = I18N.edit.js_pattern_error;
       document.getElementById('wizExtractPreviewBox').className = 'badge bg-danger';
     }
   }
@@ -435,7 +435,7 @@
     }
     if (!finalLink) finalLink = sampleLink;
 
-    const displayTitle = hasSize && size && size !== 'No encontrado'
+    const displayTitle = hasSize && size && size !== I18N.edit.js_not_found
       ? `${title} (${size})`
       : title;
 
@@ -453,7 +453,7 @@
   function autoDetectPrefix() {
     const feedUrl = document.getElementById('url').value.trim();
     if (!feedUrl) {
-       alert("Introduce primero la URL del feed");
+       alert(I18N.edit_extra.js_enter_feed_url);
        return;
     }
     try {
@@ -464,7 +464,7 @@
        document.getElementById('link_guid_prefix').value = base + "details.php?id=";
        updateWizAll();
     } catch(e) {
-       alert("No se pudo autodetectar el prefijo: " + e.message);
+       alert(I18N.edit_extra.js_prefix_detect_error + e.message);
     }
   }
 

@@ -79,19 +79,19 @@
         <hr class="border-secondary my-4" />
         <div class="mb-3 d-flex align-items-center gap-2">
           <i class="bi bi-bell-fill fs-5 text-danger"></i>
-          <h6 class="mb-0 fw-semibold text-light">Nuevos Episodios (Capítulos Faltantes)</h6>
+          <h6 class="mb-0 fw-semibold text-light">{{ i18n.config_extra.missing_title }}</h6>
         </div>
 
         <!-- Hora de escaneo diario -->
         <div class="mb-4">
-          <label for="missing_scan_time" class="form-label text-muted">Hora de escaneo diario</label>
+          <label for="missing_scan_time" class="form-label text-muted">{{ i18n.config_extra.missing_scan_time }}</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-clock"></i></span>
             <input type="time" class="form-control" id="missing_scan_time" name="missing_scan_time"
                    value="{{ global_cfg.get('missing_scan_time', '09:00') }}" required />
           </div>
           <div class="form-text text-muted small">
-            Hora del día a la que se ejecutará automáticamente el escaneo de nuevos episodios faltantes de tu catálogo.
+            {{ i18n.config_extra.missing_scan_time_help }}
           </div>
         </div>
 
@@ -101,11 +101,11 @@
             <input class="form-check-input" type="checkbox" id="notify_missing_telegram" name="notify_missing_telegram"
                    value="true" {{ 'checked' if global_cfg.get('notify_missing_telegram') == 'true' else '' }} />
             <label class="form-check-label fw-semibold text-light" for="notify_missing_telegram">
-              Enviar notificaciones de episodios faltantes a Telegram
+              {{ i18n.config_extra.notify_missing }}
             </label>
           </div>
           <div class="form-text text-muted small">
-            Envía una alerta a Telegram cuando se detecte un capítulo disponible para descargar de tus series.
+            {{ i18n.config_extra.notify_missing_help }}
           </div>
         </div>
 
@@ -113,7 +113,7 @@
         <hr class="border-secondary my-4" />
         <div class="mb-3 d-flex align-items-center gap-2">
           <i class="bi bi-cpu fs-5 text-warning"></i>
-          <h6 class="mb-0 fw-semibold text-light">OpenRouter (IA)</h6>
+          <h6 class="mb-0 fw-semibold text-light">{{ i18n.config_extra.openrouter_title }}</h6>
         </div>
 
         <!-- OpenRouter API Key -->
@@ -156,7 +156,7 @@
         <hr class="border-secondary my-4" />
         <div class="mb-3 d-flex align-items-center gap-2">
           <i class="bi bi-collection-play-fill fs-5 text-warning"></i>
-          <h6 class="mb-0 fw-semibold text-light">Catálogo de Plex (API / CSV)</h6>
+          <h6 class="mb-0 fw-semibold text-light">{{ i18n.config_extra.plex_catalog_title }}</h6>
         </div>
 
         <!-- Toggle Plex API Mode -->
@@ -165,33 +165,33 @@
             <input class="form-check-input" type="checkbox" id="plex_api_enabled" name="plex_api_enabled"
                    value="true" {{ 'checked' if global_cfg.get('plex_api_enabled') == 'true' else '' }} onchange="togglePlexApiSection()" />
             <label class="form-check-label fw-semibold text-light" for="plex_api_enabled">
-              Activar conexión directa por API a Plex (URL + Token)
+              {{ i18n.config_extra.plex_api_enable }}
             </label>
           </div>
           <div class="form-text text-muted small">
-            Si se activa, el catálogo se obtendrá directamente de los servidores de Plex configurados. Si están apagados, omitirá la consulta sin error. Si se deshabilita, se cargará desde los CSVs locales.
+            {{ i18n.config_extra.plex_api_help }}
           </div>
         </div>
 
         <!-- Intervalo de sincronización de Plex -->
         <div class="mb-4">
-          <label for="plex_sync_interval" class="form-label text-muted">Frecuencia de sincronización del catálogo (minutos)</label>
+          <label for="plex_sync_interval" class="form-label text-muted">{{ i18n.config_extra.plex_sync_interval }}</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-clock-history"></i></span>
             <input type="number" class="form-control" id="plex_sync_interval" name="plex_sync_interval"
                    value="{{ global_cfg.get('plex_sync_interval', '60') }}" min="5" max="10080" required />
           </div>
           <div class="form-text text-muted small">
-            Frecuencia en minutos para consultar los servidores de Plex o recargar archivos.
+            {{ i18n.config_extra.plex_sync_interval_help }}
           </div>
         </div>
 
         <!-- Servidores de Plex -->
         <div id="plexServersContainer" class="mb-4 {{ 'd-none' if global_cfg.get('plex_api_enabled') != 'true' else '' }}">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <label class="form-label text-muted mb-0 fw-semibold">Servidores de Plex configurados</label>
+            <label class="form-label text-muted mb-0 fw-semibold">{{ i18n.config_extra.plex_servers }}</label>
             <button type="button" class="btn btn-sm btn-outline-warning" onclick="addPlexServerRow()">
-              <i class="bi bi-plus-lg me-1"></i>Añadir Servidor
+              <i class="bi bi-plus-lg me-1"></i>{{ i18n.config_extra.add_server }}
             </button>
           </div>
 
@@ -206,12 +206,12 @@
         <hr class="border-secondary my-4" />
         <div class="mb-3 d-flex align-items-center gap-2">
           <i class="bi bi-cloud-arrow-up-fill fs-5 text-warning"></i>
-          <h6 class="mb-0 fw-semibold text-light">qBittorrent (Gestor de Sedeo)</h6>
+          <h6 class="mb-0 fw-semibold text-light">{{ i18n.config_extra.qbittorrent_title }}</h6>
         </div>
 
         <!-- URL de qBittorrent -->
         <div class="mb-3">
-          <label for="qbittorrent_url" class="form-label text-muted">URL de la WebUI de qBittorrent</label>
+          <label for="qbittorrent_url" class="form-label text-muted">{{ i18n.config_extra.qbittorrent_url }}</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
             <input type="text" class="form-control font-mono" id="qbittorrent_url" name="qbittorrent_url"
@@ -219,13 +219,13 @@
                    placeholder="http://192.168.191.200:8080" />
           </div>
           <div class="form-text text-muted small">
-            Dirección IP y puerto de qBittorrent en Synology (red ZeroTier o local).
+            {{ i18n.config_extra.qbittorrent_url_help }}
           </div>
         </div>
 
         <!-- Usuario de qBittorrent -->
         <div class="mb-3">
-          <label for="qbittorrent_username" class="form-label text-muted">Usuario WebUI</label>
+          <label for="qbittorrent_username" class="form-label text-muted">{{ i18n.config_extra.webui_user }}</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-person-fill"></i></span>
             <input type="text" class="form-control" id="qbittorrent_username" name="qbittorrent_username"
@@ -235,25 +235,25 @@
 
         <!-- Contraseña de qBittorrent -->
         <div class="mb-3">
-          <label for="qbittorrent_password" class="form-label text-muted">Contraseña WebUI</label>
+          <label for="qbittorrent_password" class="form-label text-muted">{{ i18n.config_extra.webui_password }}</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-key-fill"></i></span>
             <input type="password" class="form-control font-mono" id="qbittorrent_password" name="qbittorrent_password"
                    value="{{ global_cfg.get('qbittorrent_password', '') }}"
-                   placeholder="Dejar vacío si no requiere contraseña" autocomplete="current-password" />
+                   placeholder="{{ i18n.config_extra.password_placeholder }}" autocomplete="current-password" />
             <button class="btn btn-outline-secondary" type="button" onclick="toggleVisibility('qbittorrent_password', this)">
               <i class="bi bi-eye"></i>
             </button>
           </div>
           <div class="form-text text-muted small">
-            Credenciales de acceso a la WebUI. Si has configurado en qBittorrent <em>"Evitar autenticación para clientes en subredes"</em> para ZeroTier, puedes dejar el usuario y contraseña vacíos.
+            {{ i18n.config_extra.qbittorrent_creds_help | safe }}
           </div>
         </div>
 
         <!-- Botón Probar qBittorrent -->
         <div class="mb-2">
           <button type="button" class="btn btn-outline-warning btn-sm w-100" id="btnTestQBittorrent" onclick="testQBittorrentConnection()">
-            <i class="bi bi-hdd-network me-2"></i>Probar conexión con qBittorrent
+            <i class="bi bi-hdd-network me-2"></i>{{ i18n.config_extra.test_qbittorrent }}
           </button>
           <div id="testQbtResult" class="mt-2 small d-none text-center"></div>
         </div>
@@ -378,7 +378,7 @@
             <p class="text-light small mb-3 opacity-75">
               {{ i18n.config.import_desc | safe }}
             </p>
-            <form action="/config/restore" method="post" enctype="multipart/form-data" onsubmit="return confirm('¿Seguro que deseas restaurar la base de datos? Se sobreescribirá la actual.');">
+            <form action="/config/restore" method="post" enctype="multipart/form-data" onsubmit="return confirm('{{ i18n.config_extra.confirm_restore }}');">
               <div class="d-flex gap-2">
                 <input class="form-control form-control-sm" type="file" id="db_file" name="db_file" accept=".db" required />
                 <button type="submit" class="btn btn-outline-danger btn-sm px-3">
@@ -420,13 +420,13 @@
     <div class="modal-content bg-dark text-light border border-secondary shadow-lg">
       <div class="modal-header border-secondary">
         <h5 class="modal-title d-flex align-items-center gap-2 text-warning" id="plexTokenHelpModalLabel">
-          <i class="bi bi-question-circle-fill fs-4"></i> ¿Cómo obtener tu X-Plex-Token?
+          <i class="bi bi-question-circle-fill fs-4"></i> {{ i18n.config_extra.token_help_title }}
         </h5>
-        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ i18n.common.close }}"></button>
       </div>
       <div class="modal-body p-4">
         <p class="text-muted mb-4">
-          El <strong>X-Plex-Token</strong> es una clave de acceso personal que permite a TrackerTV autenticarse directamente con tu servidor de Plex de forma segura.
+          {{ i18n.config_extra.token_help_intro | safe }}
         </p>
 
         <div class="d-flex flex-column gap-3">
@@ -434,8 +434,8 @@
           <div class="p-3 rounded bg-white bg-opacity-10 d-flex gap-3 align-items-start">
             <span class="badge bg-warning text-dark fs-6 rounded-circle px-3 py-2">1</span>
             <div>
-              <h6 class="fw-semibold mb-1 text-light">Abre tu Plex en el navegador</h6>
-              <p class="small text-muted mb-0">Accede a tu servidor de Plex Web (ej. <code>http://tu-ip:32400/web</code> o <a href="https://app.plex.tv" target="_blank" class="text-warning">app.plex.tv</a>) e inicia sesión.</p>
+              <h6 class="fw-semibold mb-1 text-light">{{ i18n.config_extra.token_step1_title }}</h6>
+              <p class="small text-muted mb-0">{{ i18n.config_extra.token_step1_desc | safe }}</p>
             </div>
           </div>
 
@@ -443,8 +443,8 @@
           <div class="p-3 rounded bg-white bg-opacity-10 d-flex gap-3 align-items-start">
             <span class="badge bg-warning text-dark fs-6 rounded-circle px-3 py-2">2</span>
             <div>
-              <h6 class="fw-semibold mb-1 text-light">Abre los detalles de cualquier película o serie</h6>
-              <p class="small text-muted mb-0">Navega a cualquier elemento de tu biblioteca (una película o un episodio de serie).</p>
+              <h6 class="fw-semibold mb-1 text-light">{{ i18n.config_extra.token_step2_title }}</h6>
+              <p class="small text-muted mb-0">{{ i18n.config_extra.token_step2_desc }}</p>
             </div>
           </div>
 
@@ -452,8 +452,8 @@
           <div class="p-3 rounded bg-white bg-opacity-10 d-flex gap-3 align-items-start">
             <span class="badge bg-warning text-dark fs-6 rounded-circle px-3 py-2">3</span>
             <div>
-              <h6 class="fw-semibold mb-1 text-light">Haz clic en "Ver información XML"</h6>
-              <p class="small text-muted mb-0">Haz clic en el botón de tres puntos (<code>...</code>) en el menú de opciones del elemento y selecciona <strong>"Ver información XML"</strong> (o <em>View XML</em>).</p>
+              <h6 class="fw-semibold mb-1 text-light">{{ i18n.config_extra.token_step3_title }}</h6>
+              <p class="small text-muted mb-0">{{ i18n.config_extra.token_step3_desc | safe }}</p>
             </div>
           </div>
 
@@ -461,23 +461,23 @@
           <div class="p-3 rounded bg-white bg-opacity-10 d-flex gap-3 align-items-start">
             <span class="badge bg-warning text-dark fs-6 rounded-circle px-3 py-2">4</span>
             <div>
-              <h6 class="fw-semibold mb-1 text-light">Copia el Token de la URL</h6>
-              <p class="small text-muted mb-0">Se abrirá una nueva pestaña en el navegador con un documento XML. Mira la dirección URL en la barra de tu navegador y busca al final:</p>
+              <h6 class="fw-semibold mb-1 text-light">{{ i18n.config_extra.token_step4_title }}</h6>
+              <p class="small text-muted mb-0">{{ i18n.config_extra.token_step4_desc }}</p>
               <div class="mt-2 p-2 rounded bg-black font-mono text-warning small text-break border border-secondary border-opacity-50">
                 https://.../library/metadata/1234?<strong>X-Plex-Token=<u>ABC123xyz456_Token</u></strong>
               </div>
-              <p class="small text-muted mt-2 mb-0">Copia únicamente el código de caracteres que está después del signo <code>=</code>. ¡Ese es tu token!</p>
+              <p class="small text-muted mt-2 mb-0">{{ i18n.config_extra.token_step4_note | safe }}</p>
             </div>
           </div>
         </div>
 
         <div class="alert alert-info border-info mt-4 mb-0 d-flex align-items-center gap-3 small">
           <i class="bi bi-shield-lock-fill fs-3 text-info"></i>
-          <div>El token identifica tu sesión de Plex. TrackerTV lo almacenará de forma privada en tu base de datos para comunicarse exclusivamente con tu servidor de Plex.</div>
+          <div>{{ i18n.config_extra.token_privacy }}</div>
         </div>
       </div>
       <div class="modal-footer border-secondary">
-        <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="modal">Entendido</button>
+        <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="modal">{{ i18n.config_extra.understood }}</button>
       </div>
     </div>
   </div>
@@ -506,7 +506,7 @@
     btnTest.addEventListener('click', async () => {
       const resultDiv = document.getElementById('testResult');
       resultDiv.className = 'mt-2 small text-muted';
-      resultDiv.textContent = 'Enviando mensaje de prueba...';
+      resultDiv.textContent = I18N.config_extra.js_sending_test;
       resultDiv.classList.remove('d-none');
 
       try {
@@ -532,7 +532,7 @@
       const statusMsg = document.getElementById('syncStatusMsg');
       btnSyncHistory.disabled = true;
       statusMsg.className = 'small text-muted';
-      statusMsg.textContent = 'Sincronización en curso...';
+      statusMsg.textContent = I18N.config_extra.js_sync_running;
       statusMsg.classList.remove('d-none');
       
       try {
@@ -540,10 +540,10 @@
         const data = await resp.json();
         if (resp.ok && data.success) {
           statusMsg.className = 'small text-success';
-          statusMsg.textContent = `✅ Sincronizado con éxito (${data.synced} elementos)`;
+          statusMsg.textContent = fmtI18n(I18N.config_extra.js_sync_ok, {count: data.synced});
         } else {
           statusMsg.className = 'small text-danger';
-          statusMsg.textContent = `❌ Error al sincronizar: ` + (data.error || 'Desconocido');
+          statusMsg.textContent = I18N.config_extra.js_sync_error + (data.error || I18N.common.unknown);
         }
       } catch (err) {
         statusMsg.className = 'small text-danger';
@@ -581,7 +581,7 @@
     listDiv.innerHTML = '';
 
     if (plexServersData.length === 0) {
-      listDiv.innerHTML = '<div class="text-muted small fst-italic p-2 rounded bg-white bg-opacity-5">No hay servidores de Plex configurados. Haz clic en "Añadir Servidor".</div>';
+      listDiv.innerHTML = `<div class="text-muted small fst-italic p-2 rounded bg-white bg-opacity-5">${I18N.config_extra.js_no_plex_servers}</div>`;
       return;
     }
 
@@ -590,31 +590,31 @@
       card.className = 'p-3 rounded bg-white bg-opacity-10 border border-secondary border-opacity-25';
       card.innerHTML = `
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <span class="fw-semibold text-warning small"><i class="bi bi-hdd-network me-1"></i>Servidor #${idx + 1}</span>
+          <span class="fw-semibold text-warning small"><i class="bi bi-hdd-network me-1"></i>${fmtI18n(I18N.config_extra.js_server_number, {number: idx + 1})}</span>
           <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="removePlexServerRow(${idx})">
             <i class="bi bi-trash"></i>
           </button>
         </div>
         <div class="row g-2">
           <div class="col-md-4">
-            <label class="form-label text-muted small mb-1">Nombre (ej. sherver)</label>
+            <label class="form-label text-muted small mb-1">${I18N.config_extra.js_server_name}</label>
             <input type="text" class="form-control form-control-sm" value="${srv.name || ''}" placeholder="sherver" oninput="updatePlexServerField(${idx}, 'name', this.value)" />
           </div>
           <div class="col-md-8">
-            <label class="form-label text-muted small mb-1">URL (ej. http://192.168.1.50:32400)</label>
+            <label class="form-label text-muted small mb-1">${I18N.config_extra.js_server_url}</label>
             <input type="text" class="form-control form-control-sm font-mono" value="${srv.url || ''}" placeholder="http://192.168.1.50:32400" oninput="updatePlexServerField(${idx}, 'url', this.value)" />
           </div>
           <div class="col-12">
-            <label class="form-label text-muted small mb-1">Token de Plex (X-Plex-Token)</label>
+            <label class="form-label text-muted small mb-1">${I18N.config_extra.js_plex_token}</label>
             <div class="input-group input-group-sm">
-              <input type="password" class="form-control form-control-sm font-mono" id="plex_token_${idx}" value="${srv.token || ''}" placeholder="Token..." oninput="updatePlexServerField(${idx}, 'token', this.value)" />
+              <input type="password" class="form-control form-control-sm font-mono" id="plex_token_${idx}" value="${srv.token || ''}" placeholder="${I18N.config_extra.js_token_placeholder}" oninput="updatePlexServerField(${idx}, 'token', this.value)" />
               <button class="btn btn-outline-secondary btn-sm" type="button" onclick="toggleVisibility('plex_token_${idx}', this)">
                 <i class="bi bi-eye"></i>
               </button>
-              <button class="btn btn-outline-warning btn-sm" type="button" onclick="testPlexServerConnection(${idx})" title="Probar conexión">
-                <i class="bi bi-broadcast me-1"></i>Probar Conexión
+              <button class="btn btn-outline-warning btn-sm" type="button" onclick="testPlexServerConnection(${idx})" title="${I18N.config_extra.js_test_connection_title}">
+                <i class="bi bi-broadcast me-1"></i>${I18N.config_extra.js_test_connection}
               </button>
-              <button class="btn btn-outline-info btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#plexTokenHelpModal" title="¿Cómo obtener el token?">
+              <button class="btn btn-outline-info btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#plexTokenHelpModal" title="${I18N.config_extra.js_how_token_title}">
                 <i class="bi bi-question-circle-fill"></i>
               </button>
             </div>
@@ -659,13 +659,13 @@
 
     if (!srv || !srv.url) {
       resDiv.className = 'mt-1 small text-warning';
-      resDiv.textContent = '⚠️ Introduce la URL del servidor primero.';
+      resDiv.textContent = I18N.config_extra.js_enter_server_url;
       resDiv.classList.remove('d-none');
       return;
     }
 
     resDiv.className = 'mt-1 small text-muted';
-    resDiv.textContent = 'Comprobando conexión y estado del servidor...';
+    resDiv.textContent = I18N.config_extra.js_checking_server;
     resDiv.classList.remove('d-none');
 
     try {
@@ -684,7 +684,7 @@
       }
     } catch (err) {
       resDiv.className = 'mt-1 small text-danger';
-      resDiv.textContent = '❌ Error al probar conexión: ' + err.message;
+      resDiv.textContent = I18N.config_extra.js_test_connect_error + err.message;
     }
   }
 
@@ -702,13 +702,13 @@
 
     if (!url) {
       resDiv.className = 'mt-2 small text-warning';
-      resDiv.textContent = '⚠️ Introduce la URL de qBittorrent primero.';
+      resDiv.textContent = I18N.config_extra.js_enter_qbt_url;
       resDiv.classList.remove('d-none');
       return;
     }
 
     resDiv.className = 'mt-2 small text-muted';
-    resDiv.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Conectando con qBittorrent...';
+    resDiv.innerHTML = `<span class="spinner-border spinner-border-sm me-1" role="status"></span>${I18N.config_extra.js_connecting_qbt}`;
     resDiv.classList.remove('d-none');
     if (btn) btn.disabled = true;
 
@@ -728,7 +728,7 @@
       }
     } catch (err) {
       resDiv.className = 'mt-2 small text-danger';
-      resDiv.textContent = '❌ Error al contactar con el servidor: ' + err.message;
+      resDiv.textContent = I18N.config_extra.js_contact_server_error + err.message;
     } finally {
       if (btn) btn.disabled = false;
     }

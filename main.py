@@ -67,7 +67,7 @@ from rss_engine import (
     test_regex,
 )
 from qbittorrent_client import QBittorrentClient, clear_qbittorrent_cache
-from translations import get_lang
+from translations import get_lang, normalize_lang, translate
 
 # Setup rotating file logger
 os.makedirs("data", exist_ok=True)
@@ -134,8 +134,17 @@ async def catch_exceptions_middleware(request: Request, call_next):
         return await call_next(request)
     except Exception as exc:
         logger.exception("Internal error captured by middleware:")
+        lang_code = "es"
+        try:
+            _db = SessionLocal()
+            try:
+                lang_code = _get_lang_code(_db)
+            finally:
+                _db.close()
+        except Exception:
+            pass
         return PlainTextResponse(
-            f"Internal Server Error: {exc}\n\nPlease check data/app.log or server output.",
+            translate(lang_code, "backend.internal_error", error=exc),
             status_code=500,
         )
 
@@ -177,10 +186,18 @@ def _get_global_config_dict(db: Session) -> Dict[str, str]:
     return {c.key: c.value or "" for c in rows}
 
 
-def _get_active_i18n(db: Session):
+def _get_lang_code(db: Session) -> str:
     cfg = _get_global_config_dict(db)
-    lang_code = cfg.get("lang", "es")
-    return get_lang(lang_code)
+    return normalize_lang(cfg.get("language") or cfg.get("lang") or "es")
+
+
+def _t(db: Session, key: str, **fmt) -> str:
+    """Translate a backend message using the language configured in the DB."""
+    return translate(_get_lang_code(db), key, **fmt)
+
+
+def _get_active_i18n(db: Session):
+    return get_lang(_get_lang_code(db))
 
 
 # --------------------------------------------------------------------------- #
@@ -402,6 +419,7 @@ def feeds_new_submit(
     )
     db.add(feed)
     db.commit()
+    clear_qbittorrent_cache()
     reschedule_all_feeds()
     return RedirectResponse(url="/?tab=rss", status_code=303)
 
@@ -410,7 +428,7 @@ def feeds_new_submit(
 def feeds_edit_page(feed_id: int, request: Request, db: Session = Depends(get_db)):
     feed = db.get(Feed, feed_id)
     if not feed:
-        raise HTTPException(status_code=404, detail="Feed not found")
+        raise HTTPException(status_code=404, detail=_t(db, "backend.feed_not_found"))
     config = _get_global_config_dict(db)
     i18n = _get_active_i18n(db)
     return templates.TemplateResponse(
@@ -449,7 +467,7 @@ def feeds_edit_submit(
 ):
     feed = db.get(Feed, feed_id)
     if not feed:
-        raise HTTPException(status_code=404, detail="Feed not found")
+        raise HTTPException(status_code=404, detail=_t(db, "backend.feed_not_found"))
 
     feed.name = name.strip()
     feed.acronym = acronym.strip() if acronym else None
@@ -469,6 +487,7 @@ def feeds_edit_submit(
     feed.enabled = enabled
 
     db.commit()
+    clear_qbittorrent_cache()
     reschedule_all_feeds()
     return RedirectResponse(url="/?tab=rss", status_code=303)
 
@@ -573,56 +592,57 @@ def config_save_submit(
         else:
             db.add(GlobalConfig(key=k, value=v))
     db.commit()
+    clear_qbittorrent_cache()
     reschedule_all_feeds()
     return RedirectResponse(url="/config", status_code=303)
 
 
 @app.post("/api/config/test-plex")
-async def test_plex_connection(request: Request):
+async def test_plex_connection(request: Request, db: Session = Depends(get_db)):
     try:
         body = await request.json()
         url = body.get("url", "")
         token = body.get("token", "")
-        is_online, msg = check_plex_server_online(url, token, timeout=3.0)
+        is_online, msg = check_plex_server_online(url, token, timeout=3.0, lang=_get_lang_code(db))
         if is_online:
-            return {"status": "ok", "message": "🟢 Servidor de Plex en línea y token válido."}
+            return {"status": "ok", "message": _t(db, "backend.plex_online_token_ok")}
         else:
             return {"status": "error", "message": f"🔴 {msg}"}
     except Exception as exc:
-        return {"status": "error", "message": f"Error probando conexión: {exc}"}
+        return {"status": "error", "message": _t(db, "backend.test_connection_error", error=exc)}
 
 
 @app.post("/api/config/test-qbittorrent")
-async def test_qbittorrent_connection(request: Request):
+async def test_qbittorrent_connection(request: Request, db: Session = Depends(get_db)):
     try:
         body = await request.json()
         url = body.get("url", "").strip()
         username = body.get("username", "").strip()
         password = body.get("password", "").strip()
-        client = QBittorrentClient(base_url=url, username=username, password=password, timeout=5.0)
+        client = QBittorrentClient(base_url=url, username=username, password=password, timeout=5.0, lang=_get_lang_code(db))
         res = await client.test_connection()
         if res.get("ok"):
-            v = res.get("version", "desconocida")
+            v = res.get("version", _t(db, "backend.unknown_version"))
             api_v = res.get("webapi_version", "v2")
             return {
                 "status": "ok",
-                "message": f"🟢 Conexión exitosa con qBittorrent {v} (WebAPI {api_v}).",
+                "message": _t(db, "backend.qbt_connected", version=v, api=api_v),
                 "details": res,
             }
         else:
             return {
                 "status": "error",
-                "message": f"🔴 {res.get('error', 'Error al conectar con qBittorrent.')}",
+                "message": f"🔴 {res.get('error', _t(db, 'backend.qbt_connect_error'))}",
             }
     except Exception as exc:
-        return {"status": "error", "message": f"Error probando conexión: {exc}"}
+        return {"status": "error", "message": _t(db, "backend.test_connection_error", error=exc)}
 
 
 @app.get("/config/backup")
-def config_backup():
+def config_backup(db: Session = Depends(get_db)):
     db_path = "data/trackertv.db"
     if not os.path.exists(db_path):
-        raise HTTPException(status_code=404, detail="Database file not found")
+        raise HTTPException(status_code=404, detail=_t(db, "backend.db_not_found"))
     return FileResponse(
         path=db_path,
         filename="trackertv_backup.db",
@@ -631,7 +651,7 @@ def config_backup():
 
 
 @app.post("/config/restore")
-async def config_restore(db_file: UploadFile = File(...)):
+async def config_restore(db_file: UploadFile = File(...), db: Session = Depends(get_db)):
     db_path = "data/trackertv.db"
     from models import engine
     engine.dispose()
@@ -641,7 +661,7 @@ async def config_restore(db_file: UploadFile = File(...)):
         logger.info("Database successfully restored from backup.")
     except Exception as exc:
         logger.error("Failed to restore backup: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Failed to restore: {exc}")
+        raise HTTPException(status_code=500, detail=_t(db, "backend.restore_failed", error=exc))
     return RedirectResponse("/config", status_code=303)
 
 
@@ -655,9 +675,9 @@ def logs_page(request: Request, db: Session = Depends(get_db), lines: int = 500)
             with open(log_file, "r", encoding="utf-8", errors="replace") as f:
                 log_content = "".join(collections.deque(f, lines))
         except Exception as exc:
-            log_content = f"Error reading log file: {exc}"
+            log_content = _t(db, "backend.log_read_failed", error=exc)
     else:
-        log_content = "Log file not generated yet."
+        log_content = _t(db, "backend.log_not_generated")
 
     return templates.TemplateResponse(
         request=request,
@@ -687,7 +707,7 @@ def logs_clear():
 # --------------------------------------------------------------------------- #
 
 @app.post("/api/test-regex")
-async def api_test_regex(request: Request):
+async def api_test_regex(request: Request, db: Session = Depends(get_db)):
     try:
         body = await request.json()
         pattern = body.get("pattern", "")
@@ -702,16 +722,16 @@ async def api_test_regex(request: Request):
         mode = "clean"
 
     if not pattern and mode != "clean":
-        return JSONResponse({"result": "", "error": "Pattern is empty"})
+        return JSONResponse({"result": "", "error": _t(db, "backend.pattern_empty")})
 
-    res = test_regex(pattern, replacement, text, mode)
+    res = test_regex(pattern, replacement, text, mode, lang=_get_lang_code(db))
     return JSONResponse(res)
 
 
 @app.get("/api/fetch-feed-items")
-def api_fetch_feed_items(url: str, custom_headers: Optional[str] = None):
+def api_fetch_feed_items(url: str, custom_headers: Optional[str] = None, db: Session = Depends(get_db)):
     if not url or not url.strip():
-        return JSONResponse({"items": [], "error": "URL cannot be empty"})
+        return JSONResponse({"items": [], "error": _t(db, "backend.url_empty")})
 
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -732,7 +752,7 @@ def api_fetch_feed_items(url: str, custom_headers: Optional[str] = None):
 
         parsed = feedparser.parse(resp.text)
         if parsed.bozo and not parsed.entries:
-            return JSONResponse({"items": [], "error": f"RSS parse error: {parsed.bozo_exception}"})
+            return JSONResponse({"items": [], "error": _t(db, "backend.rss_parse_error", error=parsed.bozo_exception)})
 
         items = []
         for entry in parsed.entries[:15]:
@@ -747,8 +767,8 @@ def api_fetch_feed_items(url: str, custom_headers: Optional[str] = None):
                     break
 
             items.append({
-                "title": entry.get("title", "Sin título"),
-                "content": content or "Sin descripción",
+                "title": entry.get("title", _t(db, "common.no_title")),
+                "content": content or _t(db, "common.no_description"),
                 "link": entry.get("link", ""),
                 "guid": entry.get("id") or entry.get("guid", ""),
             })
@@ -894,7 +914,7 @@ def api_clear_historical_db(db: Session = Depends(get_db)):
         db.query(HistoricoEnlace).delete()
         db.query(HistoricoSerie).delete()
         db.commit()
-        return {"success": True, "message": "Historical database cleared"}
+        return {"success": True, "message": _t(db, "backend.historical_cleared")}
     except Exception as exc:
         db.rollback()
         return JSONResponse({"success": False, "error": str(exc)}, status_code=500)
@@ -950,7 +970,7 @@ def api_get_archive_candidates(
 ):
     servers = get_configured_plex_servers(db, check_online=False)
     s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "sherver")
-    return get_archive_candidates(s_name, tipo=tipo, watched=watched, limit=limit, db=db)
+    return get_archive_candidates(s_name, tipo=tipo, watched=watched, limit=limit, db=db, lang=_get_lang_code(db))
 
 
 @app.post("/api/archive/scan")
@@ -960,7 +980,7 @@ def api_scan_archive_candidates(
 ):
     servers = get_configured_plex_servers(db, check_online=False)
     s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "sherver")
-    res = scan_archive_candidates_for_server(s_name)
+    res = scan_archive_candidates_for_server(s_name, lang=_get_lang_code(db))
     return res
 
 
@@ -1006,15 +1026,15 @@ def get_transmission_state_path() -> Optional[str]:
     return None
 
 
-def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
+def parse_transmission_seeding_errors(db: Optional[Session] = None, lang: str = "es") -> dict:
     log_path = get_transmission_log_path(db)
     if not log_path or not os.path.isfile(log_path):
         return {
             "status": "error",
-            "message": "Archivo de log de transmissiond no encontrado en /app/logs/transmissiond.log",
+            "message": translate(lang, "backend.transmission_log_not_found"),
             "items": [],
             "stats": {"total": 0, "unregistered": 0, "deleted": 0, "connection": 0, "other": 0},
-            "log_info": {"path": log_path or "No encontrado", "exists": False, "mtime": "-", "size_kb": 0},
+            "log_info": {"path": log_path or translate(lang, "backend.not_found"), "exists": False, "mtime": "-", "size_kb": 0},
         }
 
     try:
@@ -1068,7 +1088,7 @@ def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
     except Exception as exc:
         return {
             "status": "error",
-            "message": f"Error al leer el archivo de log: {exc}",
+            "message": translate(lang, "backend.log_read_error", error=exc),
             "items": [],
             "stats": {"total": 0, "unregistered": 0, "deleted": 0, "connection": 0, "other": 0},
             "log_info": {"path": log_path, "exists": True, "mtime": mtime, "size_kb": size_kb},
@@ -1082,12 +1102,12 @@ def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
             if secs < 0:
                 return dt_str
             if secs < 60:
-                return f"hace {secs}s"
+                return translate(lang, "backend.relative_seconds", count=secs)
             if secs < 3600:
-                return f"hace {secs // 60}m"
+                return translate(lang, "backend.relative_minutes", count=secs // 60)
             if secs < 86400:
-                return f"hace {secs // 3600}h"
-            return f"hace {diff.days}d"
+                return translate(lang, "backend.relative_hours", count=secs // 3600)
+            return translate(lang, "backend.relative_days", count=diff.days)
         except Exception:
             return dt_str
 
@@ -1097,13 +1117,13 @@ def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
             diff = datetime.now() - dt_obj
             hrs = max(0, int(diff.total_seconds() // 3600))
             if hrs == 0:
-                return "Detectado hace menos de 1 hora"
+                return translate(lang, "backend.detected_less_hour")
             elif hrs == 1:
-                return "Detectado hace 1 hora"
+                return translate(lang, "backend.detected_one_hour")
             else:
-                return f"Detectado hace {hrs} horas"
+                return translate(lang, "backend.detected_hours", count=hrs)
         except Exception:
-            return "Detectado recientemente"
+            return translate(lang, "backend.detected_recently")
 
     items = []
     unregistered_cnt = 0
@@ -1115,12 +1135,12 @@ def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
         err = data["error"].lower()
         if any(w in err for w in ["not registered", "unregistered", "rejected", "no registrado"]):
             cat = "unregistered"
-            cat_label = "No registrado"
+            cat_label = translate(lang, "backend.cat_unregistered")
             cat_class = "danger"
             unregistered_cnt += 1
         elif any(w in err for w in ["deleted", "eliminado", "has been deleted"]):
             cat = "deleted"
-            cat_label = "Eliminado"
+            cat_label = translate(lang, "backend.cat_deleted")
             cat_class = "warning"
             deleted_cnt += 1
         elif any(w in err for w in ["http", "response", "timeout", "timed out", "refused", "connect", "no response"]):
@@ -1130,7 +1150,7 @@ def parse_transmission_seeding_errors(db: Optional[Session] = None) -> dict:
             connection_cnt += 1
         else:
             cat = "other"
-            cat_label = "Otro error"
+            cat_label = translate(lang, "backend.cat_other")
             cat_class = "secondary"
             other_cnt += 1
 
@@ -1197,7 +1217,7 @@ async def get_qbittorrent_seeding_data(db: Session, force_refresh: bool = False)
     if not qbt_url:
         return {
             "status": "error",
-            "message": "URL de qBittorrent no configurada. Ve a la pestaña Ajustes para configurarla.",
+            "message": _t(db, "backend.qbt_url_not_configured_settings"),
             "items": [],
             "stats": {"total": 0, "errors": 0},
             "server": {"connected": False, "url": ""},
@@ -1208,6 +1228,7 @@ async def get_qbittorrent_seeding_data(db: Session, force_refresh: bool = False)
         username=qbt_user,
         password=qbt_pass,
         timeout=8.0,
+        lang=_get_lang_code(db),
     )
     if force_refresh:
         clear_qbittorrent_cache()
@@ -1238,7 +1259,7 @@ async def api_delete_seeding_torrent(
         body = {}
     torrent_hash = body.get("hash") or body.get("hashes") or hash
     if not torrent_hash or not str(torrent_hash).strip():
-        return {"status": "error", "message": "Hash de torrent no proporcionado"}
+        return {"status": "error", "message": _t(db, "backend.hash_not_provided")}
 
     qbt_url = ""
     qbt_user = ""
@@ -1257,13 +1278,14 @@ async def api_delete_seeding_torrent(
         logging.getLogger("trackertv").error("Error reading qbittorrent config: %s", exc)
 
     if not qbt_url:
-        return {"status": "error", "message": "URL de qBittorrent no configurada"}
+        return {"status": "error", "message": _t(db, "backend.qbt_url_not_configured")}
 
     client = QBittorrentClient(
         base_url=qbt_url,
         username=qbt_user,
         password=qbt_pass,
         timeout=8.0,
+        lang=_get_lang_code(db),
     )
     # delete_files is ALWAYS False to only stop seeding without deleting file on disk
     return await client.delete_torrent(str(torrent_hash), delete_files=False)
@@ -1342,12 +1364,12 @@ def test_telegram(db: Session = Depends(get_db)):
     token = cfg.get("telegram_token", "")
     chat_id = cfg.get("chat_id", "")
     if not token or not chat_id:
-        return {"status": "error", "message": "Falta el token de bot o chat_id."}
+        return {"status": "error", "message": _t(db, "backend.telegram_missing_credentials")}
 
-    sent = send_telegram_message(token, chat_id, "🤖 *TrackerTV:* Mensaje de prueba exitoso.")
+    sent = send_telegram_message(token, chat_id, _t(db, "telegram.test_message"))
     if sent:
-        return {"status": "ok", "message": "Notificación de prueba enviada con éxito a Telegram."}
-    return {"status": "error", "message": "Error al conectar con la API de Telegram."}
+        return {"status": "ok", "message": _t(db, "backend.telegram_test_sent")}
+    return {"status": "error", "message": _t(db, "backend.telegram_api_error")}
 
 
 # --------------------------------------------------------------------------- #
@@ -1604,7 +1626,7 @@ def get_series_detail(
 
     items = query.order_by(CatalogItem.id).all()
     if not items:
-        raise HTTPException(status_code=404, detail=f"No episodes found for '{titulo}'")
+        raise HTTPException(status_code=404, detail=_t(db, "backend.no_episodes_for", title=titulo))
 
     ep_dicts = []
     for item in items:
@@ -1661,7 +1683,7 @@ def get_series_detail(
         if r["visto"] == 1:
             vistos += 1
 
-        temp_key = f"Temporada {r['temporada']}" if r["temporada"] is not None else "Especiales"
+        temp_key = _t(db, "common.season", season=r["temporada"]) if r["temporada"] is not None else _t(db, "common.specials")
         if temp_key not in temporadas_dict:
             temporadas_dict[temp_key] = []
 
@@ -1669,7 +1691,7 @@ def get_series_detail(
             "id": r["id"],
             "fuente": r["fuente"],
             "episodio": r["episodio"],
-            "titulo_episodio": r["titulo_episodio"] or "Episodio sin título",
+            "titulo_episodio": r["titulo_episodio"] or _t(db, "common.no_title_episode"),
             "visto": r["visto"],
             "extraido_en": r["extraido_en"],
             "fecha_emision": r["fecha_emision"],
@@ -1850,7 +1872,7 @@ def get_plex_servers_status(db: Session = Depends(get_db)):
         api_online = False
         api_msg = ""
         if api_enabled and url:
-            api_online, api_msg = check_plex_server_online(url, token, timeout=4.0)
+            api_online, api_msg = check_plex_server_online(url, token, timeout=4.0, lang=_get_lang_code(db))
 
         csv_available = False
         for d in ["./data", "/app/data"]:
@@ -1877,10 +1899,10 @@ def get_plex_servers_status(db: Session = Depends(get_db)):
             status_label = "CSV (Fallback)"
         elif item_count > 0:
             status_code = "cache_only"
-            status_label = "Caché previa"
+            status_label = _t(db, "libplex.status_cache")
         else:
             status_code = "offline"
-            status_label = "Sin conexión"
+            status_label = _t(db, "libplex.status_offline")
 
         status_list.append({
             "name": s_name,
@@ -1898,11 +1920,11 @@ def get_plex_servers_status(db: Session = Depends(get_db)):
 
 @app.post("/api/reload")
 @app.post("/api/catalog/reload")
-def reload_catalog():
+def reload_catalog(db: Session = Depends(get_db)):
     try:
         cnt = sync_plex_catalog()
         threading.Thread(target=background_resolve_all_metadata, daemon=True).start()
-        return {"status": "success", "indexed_count": cnt, "message": f"Catálogo recargado. {cnt} registros procesados."}
+        return {"status": "success", "indexed_count": cnt, "message": _t(db, "backend.catalog_reloaded", count=cnt)}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 

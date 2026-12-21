@@ -21,6 +21,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
 
 from sqlalchemy import func
+from translations import normalize_lang, translate
 from models import (
     CatalogItem,
     DismissedMissingAlert,
@@ -53,6 +54,10 @@ def stop_scheduler() -> None:
 def _get_global_config(db) -> Dict[str, str]:
     rows = db.query(GlobalConfig).all()
     return {r.key: r.value or "" for r in rows}
+
+
+def _config_lang(cfg: Dict[str, str]) -> str:
+    return normalize_lang(cfg.get("language") or cfg.get("lang") or "es")
 
 
 def _schedule_all_jobs() -> None:
@@ -217,22 +222,24 @@ def _is_silent_hour(start: str, end: str) -> bool:
         return False
 
 
-def _send_telegram_alert(token: str, chat_id: str, feed_name: str, error: str) -> None:
+def _send_telegram_alert(token: str, chat_id: str, feed_name: str, error: str, lang: str = "es") -> None:
     """Send a plain-text error alert to Telegram."""
     if not token or not chat_id:
         return
-    msg = f"⚠️ *RSS Tracker Error* — `{feed_name}`\n\n{error}"
+    msg = f"⚠️ *{translate(lang, 'telegram.error_title')}* — `{feed_name}`\n\n{error}"
     try:
         _send_telegram(token, chat_id, msg)
     except Exception as exc:
         logger.error("Failed to send Telegram alert: %s", exc)
 
 
-def _send_grouped_telegram_messages(token: str, chat_id: str, msg_texts: list[str], max_items: int, is_silent: bool, header_title: str = "Nuevos elementos RSS") -> None:
+def _send_grouped_telegram_messages(token: str, chat_id: str, msg_texts: list[str], max_items: int, is_silent: bool, header_title: Optional[str] = None, lang: str = "es") -> None:
     """Group messages into batches respecting max_items AND Telegram 4096 char limit."""
     if not token or not chat_id or not msg_texts:
         return
 
+    if header_title is None:
+        header_title = translate(lang, "telegram.new_rss_items")
     header_prefix = f"🔔 *{header_title}*\n\n"
     current_chunk = []
     current_length = 0
@@ -273,7 +280,7 @@ def _handle_feed_error(db, feed: Feed, token: str, chat_id: str, error: str, sen
     db.commit()
     logger.error("Feed '%s' error (consecutive=%d): %s", feed.name, feed.consecutive_errors, error)
     if send_alert and feed.consecutive_errors >= 3:
-        _send_telegram_alert(token, chat_id, feed.name, error)
+        _send_telegram_alert(token, chat_id, feed.name, error, lang=_config_lang(_get_global_config(db)))
 
 
 # --------------------------------------------------------------------------- #
@@ -354,9 +361,9 @@ def _transform_link(link: str, pattern: Optional[str], replacement: Optional[str
         return link
 
 
-def _build_message(entry: dict, feed: Feed) -> str:
+def _build_message(entry: dict, feed: Feed, lang: str = "es") -> str:
     """Build the Telegram Markdown message for a single RSS entry (exact rsstracker format)."""
-    title = _clean_title(entry.get("title", "Sin título"), feed.title_regex_clean)
+    title = _clean_title(entry.get("title", translate(lang, "common.no_title")), feed.title_regex_clean)
     title = _transform_title(title, feed.title_transform_regex, feed.title_transform_replace)
     size = _extract_size(entry, feed.size_regex_extract)
     link = _get_final_link(entry, feed)
@@ -376,12 +383,12 @@ def _parse_published(entry: dict) -> Optional[datetime]:
     return None
 
 
-def test_regex(pattern: str, replacement: Optional[str], text: str, mode: str = "clean") -> Dict[str, Optional[str]]:
+def test_regex(pattern: str, replacement: Optional[str], text: str, mode: str = "clean", lang: str = "es") -> Dict[str, Optional[str]]:
     """Test a regex pattern against sample text."""
     try:
         compiled = re.compile(pattern, re.IGNORECASE | re.DOTALL)
     except re.error as exc:
-        return {"result": "", "error": f"Regex compile error: {exc}"}
+        return {"result": "", "error": translate(lang, "backend.regex_compile_error", error=exc)}
 
     try:
         if mode == "clean":
@@ -871,7 +878,7 @@ def scan_missing_episodes_job() -> int:
                     msg_texts = [m for _, m in item_list]
                     _send_grouped_telegram_messages(
                         target_token, target_chat_id, msg_texts, max_items, is_silent,
-                        header_title="Nuevos capítulos disponibles"
+                        header_title=translate(_config_lang(cfg), "telegram.new_episodes_available"), lang=_config_lang(cfg)
                     )
                     for a, _ in item_list:
                         a.notified_telegram = True
@@ -971,7 +978,7 @@ def run_all_feeds_job() -> None:
             feed_new_messages = []
             for entry in new_entries:
                 try:
-                    msg = _build_message(entry, feed)
+                    msg = _build_message(entry, feed, lang=_config_lang(global_cfg))
                     feed_new_messages.append((entry, msg))
                 except Exception as exc:
                     logger.error("Build message error for feed %s entry '%s': %s", feed.name, entry.get('title', '?'), exc)
@@ -1041,12 +1048,12 @@ def run_all_feeds_job() -> None:
         for (target_token, target_chat_id), msg_texts in messages_by_target.items():
             if target_token and target_chat_id and msg_texts:
                 logger.info("Sending %d combined new items to %s", len(msg_texts), target_chat_id)
-                _send_grouped_telegram_messages(target_token, target_chat_id, msg_texts, max_items, is_silent, header_title="Nuevos elementos RSS")
+                _send_grouped_telegram_messages(target_token, target_chat_id, msg_texts, max_items, is_silent, lang=_config_lang(global_cfg))
 
         if feed_errors:
             for feed, f_token, f_chat_id, f_err in feed_errors:
                 if feed.consecutive_errors >= 3:
-                    _send_telegram_alert(f_token, f_chat_id, feed.name, feed.last_error or f_err)
+                    _send_telegram_alert(f_token, f_chat_id, feed.name, feed.last_error or f_err, lang=_config_lang(global_cfg))
 
         # Trigger historical sync if total count exceeds limit
         trigger_sync = False
@@ -1127,7 +1134,7 @@ def run_feed_now(feed_id: int) -> Tuple[int, int]:
 
         for entry in new_entries:
             try:
-                msg = _build_message(entry, feed)
+                msg = _build_message(entry, feed, lang=_config_lang(global_cfg))
                 feed_new_messages.append((entry, msg))
             except Exception as exc:
                 logger.error("Build message error for feed %s entry '%s': %s", feed.name, entry.get('title', '?'), exc)
@@ -1181,7 +1188,7 @@ def run_feed_now(feed_id: int) -> Tuple[int, int]:
                     rss_messages.append(msg)
 
             if rss_messages and token and chat_id:
-                _send_grouped_telegram_messages(token, chat_id, rss_messages, max_items, is_silent, header_title="Nuevos elementos RSS")
+                _send_grouped_telegram_messages(token, chat_id, rss_messages, max_items, is_silent, lang=_config_lang(global_cfg))
 
             newest_date = feed.last_pub_date
             if newest_date and newest_date.tzinfo is None:
