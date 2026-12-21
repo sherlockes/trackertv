@@ -10,6 +10,18 @@ La interfaz está disponible en **español e inglés** y funciona como una únic
 aplicación web (FastAPI + Jinja2) con base de datos SQLite y tareas en segundo
 plano programadas con APScheduler.
 
+## Capturas
+
+Vista móvil de las pantallas principales (con datos de demostración):
+
+| Dashboard RSS | Catálogo LibPlex | Nuevos episodios |
+| --- | --- | --- |
+| <img src="docs/screenshots/dashboard-rss.png" alt="Dashboard RSS en móvil" width="260"> | <img src="docs/screenshots/libplex.png" alt="Catálogo LibPlex en móvil" width="260"> | <img src="docs/screenshots/nuevos-episodios.png" alt="Nuevos episodios en móvil" width="260"> |
+
+| Candidatos a archivar | Sedeo en qBittorrent | Ajustes |
+| --- | --- | --- |
+| <img src="docs/screenshots/archivar.png" alt="Candidatos a archivar en móvil" width="260"> | <img src="docs/screenshots/sedeo.png" alt="Panel de sedeo en móvil" width="260"> | <img src="docs/screenshots/ajustes.png" alt="Ajustes en móvil" width="260"> |
+
 ## Características
 
 ### Feeds RSS de trackers
@@ -119,6 +131,7 @@ plano programadas con APScheduler.
 | `static/` | CSS y favicon |
 | `data/` | Base de datos, log y CSV de catálogo (persistente, no versionar) |
 | `Dockerfile` / `docker-compose.yml` | Imagen y despliegue con Docker |
+| `docs/screenshots/` | Capturas de la vista móvil usadas en este README |
 
 ## Puesta en marcha
 
