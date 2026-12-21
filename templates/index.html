@@ -483,29 +483,25 @@
 <div class="row g-3">
   <div class="col-12">
     <!-- Server Status & Action Bar -->
-    <div class="glass-card p-3 p-sm-3 mb-3 shadow-sm">
-      <!-- Line 1: qBittorrent label + IP/Host in the SAME line -->
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-        <div class="d-flex align-items-center gap-2">
-          <label class="fw-semibold text-light small m-0 d-inline-flex align-items-center">
+    <div class="glass-card px-2 py-2 px-sm-3 mb-3 shadow-sm">
+      <!-- Una sola línea: estado del servidor, fecha/hora y botón de actualizar -->
+      <div class="d-flex align-items-center justify-content-between flex-nowrap gap-2">
+        <div class="d-flex align-items-center gap-2 flex-nowrap" style="min-width: 0;">
+          <label class="fw-semibold text-light small m-0 d-none d-sm-inline-flex align-items-center">
             <i class="bi bi-cloud-arrow-up-fill text-warning me-2"></i>qBittorrent:
           </label>
-          <div class="d-inline-flex align-items-center gap-2 bg-dark px-3 py-1 rounded border border-secondary text-light">
-            <span id="seedingStatusDot" class="status-dot bg-secondary"></span>
-            <span class="fw-bold font-mono small" id="seedingHostLabel">{{ i18n.common.loading }}</span>
+          <div class="d-inline-flex align-items-center gap-1 bg-dark px-2 py-1 rounded border border-secondary text-light flex-nowrap" style="min-width: 0;">
+            <span id="seedingStatusDot" class="status-dot bg-secondary flex-shrink-0"></span>
+            <span class="fw-bold font-mono text-truncate" style="font-size: 0.78rem;" id="seedingHostLabel">{{ i18n.common.loading }}</span>
             <span class="text-muted small border-start border-secondary ps-2 ms-1 d-none d-md-inline" id="seedingServerSpeeds">-</span>
           </div>
+          <span class="text-muted d-inline-flex align-items-center flex-nowrap" style="font-size: 0.78rem; white-space: nowrap;" id="seedingLastScanLabel">
+            <i class="bi bi-clock-history me-1 text-warning"></i><span id="seedingLastScanTime">{{ i18n.common.loading }}</span>
+          </span>
         </div>
-      </div>
-
-      <!-- Line 2: Última actualización (izq) y Botón de actualizar (der) -->
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 border-top border-secondary-subtle">
-        <span class="text-muted small d-inline-flex align-items-center" id="seedingLastScanLabel">
-          <i class="bi bi-clock-history me-2 text-warning"></i><span id="seedingLastScanTime">{{ i18n.common.loading }}</span>
-        </span>
-        <button class="btn btn-sm btn-accent py-1 px-3 d-flex align-items-center gap-2 shadow-sm" id="btnRefreshSeeding" onclick="triggerSeedingRefresh()">
+        <button class="btn btn-sm btn-accent py-1 px-2 d-flex align-items-center gap-1 shadow-sm flex-shrink-0" style="font-size: 0.78rem;" id="btnRefreshSeeding" onclick="triggerSeedingRefresh()" title="{{ i18n.seeding.refresh }}">
           <i class="bi bi-arrow-repeat" id="iconRefreshSeeding"></i>
-          <span>{{ i18n.seeding.refresh }}</span>
+          <span class="d-none d-sm-inline">{{ i18n.seeding.refresh }}</span>
         </button>
       </div>
     </div>
@@ -2875,7 +2871,9 @@
 
       if (scanTimeEl) {
         if (data.fetched_at) {
-          scanTimeEl.innerHTML = isConnected ? data.fetched_at : `${data.fetched_at} <span class="badge bg-danger ms-1" style="font-size: 0.65rem;">${I18N.seeding.off_badge}</span>`;
+          // Fecha corta (dd/mm hh:mm) para que quepa en una línea en móvil
+          const shortDate = data.fetched_at.replace(/(\d{2}\/\d{2})\/\d{4}\s+(\d{2}:\d{2}):\d{2}/, '$1 $2');
+          scanTimeEl.innerHTML = isConnected ? shortDate : `${shortDate} <span class="badge bg-danger ms-1" style="font-size: 0.65rem;">${I18N.seeding.off_badge}</span>`;
         } else {
           scanTimeEl.textContent = isConnected ? I18N.seeding.connected : I18N.seeding.no_data;
         }
