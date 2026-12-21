@@ -490,9 +490,9 @@
           <label class="fw-semibold text-light small m-0 d-none d-sm-inline-flex align-items-center">
             <i class="bi bi-cloud-arrow-up-fill text-warning me-2"></i>qBittorrent:
           </label>
-          <div class="d-inline-flex align-items-center gap-1 bg-dark px-2 py-1 rounded border border-secondary text-light flex-nowrap" style="min-width: 0;">
+          <div class="d-inline-flex align-items-center gap-1 text-light flex-nowrap" style="min-width: 0;">
             <span id="seedingStatusDot" class="status-dot bg-secondary flex-shrink-0"></span>
-            <span class="fw-bold font-mono text-truncate" style="font-size: 0.78rem;" id="seedingHostLabel">{{ i18n.common.loading }}</span>
+            <span class="font-mono text-truncate" style="font-size: 0.78rem;" id="seedingHostLabel">{{ i18n.common.loading }}</span>
             <span class="text-muted small border-start border-secondary ps-2 ms-1 d-none d-md-inline" id="seedingServerSpeeds">-</span>
           </div>
           <span class="text-muted d-inline-flex align-items-center flex-nowrap" style="font-size: 0.78rem; white-space: nowrap;" id="seedingLastScanLabel">
@@ -2865,7 +2865,7 @@
           const freeHuman = data.server.free_space_human || '';
           speedsEl.textContent = `⬆️ ${upHuman}${freeHuman ? ' | 💾 ' + freeHuman + ' ' + I18N.seeding.free_space : ''}`;
         } else {
-          speedsEl.textContent = I18N.seeding.disconnected;
+          speedsEl.textContent = '';
         }
       }
 
@@ -2873,7 +2873,7 @@
         if (data.fetched_at) {
           // Fecha corta (dd/mm hh:mm) para que quepa en una línea en móvil
           const shortDate = data.fetched_at.replace(/(\d{2}\/\d{2})\/\d{4}\s+(\d{2}:\d{2}):\d{2}/, '$1 $2');
-          scanTimeEl.innerHTML = isConnected ? shortDate : `${shortDate} <span class="badge bg-danger ms-1" style="font-size: 0.65rem;">${I18N.seeding.off_badge}</span>`;
+          scanTimeEl.textContent = shortDate;
         } else {
           scanTimeEl.textContent = isConnected ? I18N.seeding.connected : I18N.seeding.no_data;
         }
