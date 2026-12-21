@@ -71,7 +71,7 @@ Vista móvil de las pantallas principales (con datos de demostración):
 
 - Sincronización del catálogo de películas y episodios desde uno o varios
   servidores Plex, por API (URL + token `X-Plex-Token`) o desde archivos CSV
-  de exportación colocados en `data/` (p. ej. `sherver_catalog.csv`), con
+  de exportación colocados en `data/` (p. ej. `mi-servidor_catalog.csv`), con
   intervalo de sincronización configurable (60 minutos por defecto).
 - Estado de cada servidor (en línea, solo CSV, API + CSV) y recarga manual
   del catálogo.
@@ -179,7 +179,7 @@ Notas sobre los volúmenes del compose:
 - `../libplex/data` y `../rsstracker/data` (solo lectura) son datos heredados
   de las apps anteriores; si no existen en tu instalación, crea los
   directorios vacíos o elimina esos dos volúmenes del compose.
-- `/home/sherlockes/logs:/app/logs:ro` expone el log de Transmission para el
+- `${HOME}/logs:/app/logs:ro` expone el log de Transmission para el
   panel de seeding; ajústalo a tu ruta o elimínalo si no lo usas.
 - La zona horaria se puede fijar con la variable `TZ` (por defecto
   `Europe/Madrid`).
@@ -291,3 +291,7 @@ docker compose up -d --build         # reconstruir tras cambiar dependencias
   dashboard su último error y en **Registros** (`/logs`) el detalle; suele
   deberse a cookies caducadas en las cabeceras personalizadas o a que el
   tracker ha cambiado la URL del RSS.
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia [MIT](LICENSE).

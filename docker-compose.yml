@@ -17,7 +17,7 @@ services:
       - ./static:/app/static
       - ../libplex/data:/app/libplex_data:ro
       - ../rsstracker/data:/app/rsstracker_data:ro
-      - /home/sherlockes/logs:/app/logs:ro
+      - ${HOME}/logs:/app/logs:ro
     networks:
       - proxy
     restart: unless-stopped

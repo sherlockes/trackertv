@@ -1456,7 +1456,7 @@ def import_legacy_rsstracker_data() -> bool:
     db_paths = [
         ("/app/rsstracker_data/rsstracker.db", "/app/rsstracker_data/historico.db"),
         ("../rsstracker/data/rsstracker.db", "../rsstracker/data/historico.db"),
-        ("/home/sherlockes/docker/rsstracker/data/rsstracker.db", "/home/sherlockes/docker/rsstracker/data/historico.db"),
+        (os.path.expanduser("~/docker/rsstracker/data/rsstracker.db"), os.path.expanduser("~/docker/rsstracker/data/historico.db")),
     ]
 
     legacy_rss_db = None

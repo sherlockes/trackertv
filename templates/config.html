@@ -215,8 +215,8 @@
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
             <input type="text" class="form-control font-mono" id="qbittorrent_url" name="qbittorrent_url"
-                   value="{{ global_cfg.get('qbittorrent_url', 'http://192.168.191.200:8080') }}"
-                   placeholder="http://192.168.191.200:8080" />
+                   value="{{ global_cfg.get('qbittorrent_url', 'http://192.168.1.100:8080') }}"
+                   placeholder="http://192.168.1.100:8080" />
           </div>
           <div class="form-text text-muted small">
             {{ i18n.config_extra.qbittorrent_url_help }}
@@ -598,7 +598,7 @@
         <div class="row g-2">
           <div class="col-md-4">
             <label class="form-label text-muted small mb-1">${I18N.config_extra.js_server_name}</label>
-            <input type="text" class="form-control form-control-sm" value="${srv.name || ''}" placeholder="sherver" oninput="updatePlexServerField(${idx}, 'name', this.value)" />
+            <input type="text" class="form-control form-control-sm" value="${srv.name || ''}" placeholder="mi-servidor" oninput="updatePlexServerField(${idx}, 'name', this.value)" />
           </div>
           <div class="col-md-8">
             <label class="form-label text-muted small mb-1">${I18N.config_extra.js_server_url}</label>

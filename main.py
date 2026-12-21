@@ -334,7 +334,7 @@ def main_page(
 
     # Configured Plex servers for Archivar / LibPlex
     plex_servers_list = get_configured_plex_servers(db, check_online=False)
-    selected_server_name = server.strip() if isinstance(server, str) and server.strip() else (plex_servers_list[0]["name"] if plex_servers_list else "sherver")
+    selected_server_name = server.strip() if isinstance(server, str) and server.strip() else (plex_servers_list[0]["name"] if plex_servers_list else "mi-servidor")
 
     return templates.TemplateResponse(
         request=request,
@@ -553,7 +553,7 @@ def config_save_submit(
     plex_api_enabled: str = Form("false"),
     plex_sync_interval: str = Form("60"),
     plex_servers_json: str = Form("[]"),
-    qbittorrent_url: str = Form("http://192.168.191.200:8080"),
+    qbittorrent_url: str = Form("http://192.168.1.100:8080"),
     qbittorrent_username: str = Form("admin"),
     qbittorrent_password: str = Form(""),
     db: Session = Depends(get_db),
@@ -969,7 +969,7 @@ def api_get_archive_candidates(
     db: Session = Depends(get_db),
 ):
     servers = get_configured_plex_servers(db, check_online=False)
-    s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "sherver")
+    s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "mi-servidor")
     return get_archive_candidates(s_name, tipo=tipo, watched=watched, limit=limit, db=db, lang=_get_lang_code(db))
 
 
@@ -979,7 +979,7 @@ def api_scan_archive_candidates(
     db: Session = Depends(get_db),
 ):
     servers = get_configured_plex_servers(db, check_online=False)
-    s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "sherver")
+    s_name = server.strip() if isinstance(server, str) and server.strip() else (servers[0]["name"] if servers else "mi-servidor")
     res = scan_archive_candidates_for_server(s_name, lang=_get_lang_code(db))
     return res
 
@@ -1004,7 +1004,7 @@ def get_transmission_log_path(db: Optional[Session] = None) -> Optional[str]:
             pass
     candidates.extend([
         "/app/logs/transmissiond.log",
-        "/home/sherlockes/logs/transmissiond.log",
+        os.path.expanduser("~/logs/transmissiond.log"),
         "./data/transmissiond.log",
         "../logs/transmissiond.log",
     ])
@@ -1017,7 +1017,7 @@ def get_transmission_log_path(db: Optional[Session] = None) -> Optional[str]:
 def get_transmission_state_path() -> Optional[str]:
     candidates = [
         "/app/logs/.transmission_sent_torrents",
-        "/home/sherlockes/logs/.transmission_sent_torrents",
+        os.path.expanduser("~/logs/.transmission_sent_torrents"),
         "./data/.transmission_sent_torrents",
     ]
     for path in candidates:

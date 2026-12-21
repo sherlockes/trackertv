@@ -268,9 +268,9 @@ def init_db() -> None:
             "missing_scan_time": "09:00",
             "plex_data_folder": "./data",
             "plex_api_enabled": "false",
-            "plex_servers": '[{"name": "sherver", "url": "", "token": ""}]',
+            "plex_servers": '[{"name": "mi-servidor", "url": "", "token": ""}]',
             "plex_sync_interval": "60",
-            "qbittorrent_url": "http://192.168.191.200:8080",
+            "qbittorrent_url": "http://192.168.1.100:8080",
             "qbittorrent_username": "admin",
             "qbittorrent_password": "",
         }
