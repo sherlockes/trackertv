@@ -54,6 +54,25 @@ Vista móvil de las pantallas principales (con datos de demostración):
 - Opción de notificar solo los episodios que faltan en Plex, en lugar de
   todas las novedades RSS.
 
+### Apertura de registros
+
+- Vigilancia de páginas de trackers desde Ajustes: añade los sites que
+  quieras (nombre y URL) y TrackerTV los comprueba periódicamente
+  (30 minutos por defecto, configurable).
+- Como no se sabe qué muestra cada site cuando abre el registro, se detecta
+  el **cambio respecto a la página habitual**: la primera comprobación guarda
+  la referencia sin avisar y cualquier cambio confirmado se notifica por
+  Telegram como posible apertura. Al comparar se ignoran scripts, contadores,
+  fechas y tokens, y el cambio debe repetirse en una segunda descarga
+  segundos después, para no avisar por contenido rotativo. Si una página
+  cambia en cada descarga se marca como inestable y no se avisa; se pueden
+  definir expresiones regulares de texto a ignorar por site.
+- Cada site muestra su estado (sin cambios, cambio detectado, error o
+  página inestable), última comprobación y último cambio, con botones para
+  comprobar ahora, restablecer la referencia y activar/desactivar la
+  vigilancia. Los avisos pueden ir a un chat de Telegram distinto del global
+  y sonar también durante el modo silencioso (configurable).
+
 ### Histórico y buscador de series (Archive Finder)
 
 - Histórico de lanzamientos RSS parseados por serie, temporada y episodio,
@@ -255,6 +274,7 @@ el primer arranque.
 | Sincronización del histórico | Cada 30 minutos |
 | Sincronización del catálogo Plex | Intervalo configurable (60 min por defecto) |
 | Escaneo de episodios que faltan | Diario, a la hora configurada (09:00 por defecto) |
+| Comprobación de apertura de registros | Intervalo configurable (30 min por defecto) |
 
 ## API principal
 
@@ -267,6 +287,8 @@ Además de las páginas web, la app expone endpoints JSON, entre otros:
 - `GET /api/seeding/torrents`, `POST /api/seeding/refresh`
 - `GET /api/plex/servers-status`, `POST /api/catalog/reload`
 - `GET /api/sources` (alias `/api/fuentes`), `GET /api/recommend`
+- `GET/POST /api/registration-sites`,
+  `POST /api/registration-sites/{id}` (+ `/check`, `/reset-baseline`, `/delete`)
 
 ## Seguridad
 

@@ -5,14 +5,18 @@ Matches the original RSS Tracker Telegram behavior while maintaining TrackerTV f
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
 import sqlite3
+import time
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from typing import Dict, List, Optional, Tuple
+from urllib.parse import urlparse
 
 import feedparser
 import httpx
@@ -30,6 +34,7 @@ from models import (
     HistoricoEnlace,
     HistoricoSerie,
     MissingAlert,
+    RegistrationSite,
     SentItem,
     SessionLocal,
 )
@@ -154,6 +159,37 @@ def _schedule_all_jobs() -> None:
     )
     logger.info("Scheduled Plex catalog sync job every %d min", plex_sync_mins)
 
+    # Schedule registration-opening watch (change from each site's usual page).
+    # First run shortly after (re)scheduling so a change that happened while
+    # the app was down is caught without waiting a full interval.
+    reg_jid = "check_registration_sites_job"
+    if scheduler.get_job(reg_jid):
+        scheduler.remove_job(reg_jid)
+
+    db = SessionLocal()
+    try:
+        cfg = _get_global_config(db)
+        try:
+            reg_mins = int(cfg.get("registration_check_interval", "30"))
+        except ValueError:
+            reg_mins = 30
+        reg_mins = max(5, min(reg_mins, 10080))
+    finally:
+        db.close()
+
+    scheduler.add_job(
+        func=check_registration_sites_job,
+        trigger=IntervalTrigger(minutes=reg_mins),
+        id=reg_jid,
+        name="Check registration sites for changes",
+        replace_existing=True,
+        misfire_grace_time=300,
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now() + timedelta(minutes=1),
+    )
+    logger.info("Scheduled registration sites check every %d min", reg_mins)
+
 
 def sync_plex_catalog_job() -> None:
     """Scheduled job to sync Plex catalog (via API or CSV based on config)."""
@@ -264,6 +300,260 @@ def _send_grouped_telegram_messages(token: str, chat_id: str, msg_texts: list[st
             _send_telegram(token, chat_id, combined_msg, disable_notification=is_silent)
         except Exception as exc:
             logger.error("Failed to send combined Telegram message: %s", exc)
+
+
+# --------------------------------------------------------------------------- #
+# Registration-opening watch: change from each site's usual page              #
+# --------------------------------------------------------------------------- #
+#
+# We do not know what a site shows when registration opens, so any confirmed
+# change from the usual page is treated as a possible opening. The page is
+# normalised before hashing (visible text, link/form structure; scripts,
+# styles, numbers, dates and long tokens removed) so counters and CSRF
+# tokens do not trigger alerts, and a change must repeat on a second fetch
+# seconds later before it is notified, which filters rotating content.
+
+_REGISTRATION_CONFIRM_DELAY_SECONDS = 5
+_REGISTRATION_MAX_BYTES = 2 * 1024 * 1024
+
+
+class _VisiblePageParser(HTMLParser):
+    """Collect visible text plus link/form structure from an HTML page."""
+
+    _SKIP_TAGS = {"script", "style", "noscript", "template", "svg", "iframe"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
+        self.text_chunks: List[str] = []
+        self.structure: List[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth:
+            return
+        attr = dict(attrs)
+        if tag == "a" and attr.get("href"):
+            path = urlparse(attr["href"]).path
+            if path and path != "/":
+                self.structure.append(f"link:{path}")
+        elif tag == "form":
+            action = urlparse(attr.get("action") or "").path
+            self.structure.append(f"form:{action}")
+        elif tag in ("input", "button", "select", "textarea"):
+            # Field type only, not its name: anti-bot honeypot fields get a
+            # random name on every request, while a registration form still
+            # shows up as extra email/password/checkbox fields.
+            self.structure.append(f"{tag}:{attr.get('type') or tag}")
+
+    def handle_endtag(self, tag):
+        if tag in self._SKIP_TAGS and self._skip_depth:
+            self._skip_depth -= 1
+
+    def handle_data(self, data):
+        if self._skip_depth:
+            return
+        chunk = " ".join(data.split())
+        if chunk:
+            self.text_chunks.append(chunk)
+
+
+def _normalise_chunk(text: str) -> str:
+    text = text.lower()
+    # Long hex/base64-looking tokens (CSRF, session ids) change per request.
+    text = re.sub(r"[a-z0-9_\-]{24,}", "<token>", text)
+    # Numbers cover counters, dates, times and user/torrent totals.
+    text = re.sub(r"\d+(?:[.,:/\-]\d+)*", "#", text)
+    return text
+
+
+def normalize_registration_page(html_text: str, final_url: str, ignore_patterns: Optional[str]) -> str:
+    """Return the stable, hashable representation of a page."""
+    parser = _VisiblePageParser()
+    try:
+        parser.feed(html_text or "")
+    except Exception:
+        pass
+
+    chunks: List[str] = []
+    for chunk in parser.text_chunks:
+        normalised = _normalise_chunk(chunk)
+        if normalised and (not chunks or chunks[-1] != normalised):
+            chunks.append(normalised)
+    body = "\n".join(chunks)
+
+    if not body:
+        # Non-HTML or script-only page: fall back to the raw text, cleaned
+        # the same way, so a change is still detectable.
+        body = _normalise_chunk(re.sub(r"<[^>]+>", " ", html_text or ""))
+        body = "\n".join(line.strip() for line in body.splitlines() if line.strip())
+
+    for line in (ignore_patterns or "").splitlines():
+        pattern = line.strip()
+        if not pattern:
+            continue
+        try:
+            body = re.sub(pattern, "", body, flags=re.IGNORECASE)
+        except re.error:
+            logger.warning("Ignoring invalid registration ignore-pattern: %r", pattern)
+
+    structure = "\n".join(_normalise_chunk(item) for item in parser.structure)
+    parsed = urlparse(final_url or "")
+    location = f"{parsed.netloc}{parsed.path}"
+    return f"{location}\n{body}\n--structure--\n{structure}"
+
+
+def _fetch_registration_hash(site: RegistrationSite) -> str:
+    """Download the site's page and return the hash of its normalised form."""
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+        "Accept-Language": "es,en;q=0.8",
+    }
+    # trust_env=False: fetch the watched page directly, ignoring any proxy
+    # variables in the container environment.
+    with httpx.Client(timeout=20.0, follow_redirects=True, headers=headers, trust_env=False) as client:
+        with client.stream("GET", site.url) as resp:
+            if resp.status_code >= 400:
+                raise ValueError(f"HTTP {resp.status_code}")
+            final_url = str(resp.url)
+            encoding = resp.encoding or "utf-8"
+            raw = b""
+            for part in resp.iter_bytes():
+                raw += part
+                if len(raw) >= _REGISTRATION_MAX_BYTES:
+                    raw = raw[:_REGISTRATION_MAX_BYTES]
+                    break
+    html_text = raw.decode(encoding, errors="replace")
+    normalised = normalize_registration_page(html_text, final_url, site.ignore_patterns)
+    return hashlib.sha256(normalised.encode("utf-8")).hexdigest()
+
+
+def _escape_telegram_markdown(text: str) -> str:
+    return re.sub(r"([_*`\[])", r"\\\1", text or "")
+
+
+def check_registration_site(site_id: int, force_baseline: bool = False) -> Dict:
+    """Check one watched site; alert via Telegram on a confirmed change.
+
+    Returns a small result dict for the API/UI. The first successful check
+    (or a forced reset) stores the baseline without alerting.
+    """
+    db = SessionLocal()
+    try:
+        site = db.get(RegistrationSite, site_id)
+        if not site:
+            return {"status": "error", "error": "not_found"}
+        cfg = _get_global_config(db)
+        lang = _config_lang(cfg)
+        site.last_checked_at = datetime.now()
+
+        try:
+            page_hash = _fetch_registration_hash(site)
+        except Exception as exc:
+            site.status = "error"
+            site.last_error = str(exc)[:300]
+            db.commit()
+            logger.warning("Registration check failed for %s: %s", site.name, exc)
+            return {"status": "error", "error": site.last_error, "changed": False}
+
+        site.last_hash = page_hash
+
+        if force_baseline or not site.baseline_hash:
+            site.baseline_hash = page_hash
+            site.status = "unchanged"
+            site.last_error = None
+            db.commit()
+            logger.info("Registration baseline stored for %s", site.name)
+            return {"status": "unchanged", "changed": False, "baseline_set": True}
+
+        if page_hash == site.baseline_hash:
+            site.status = "unchanged"
+            site.last_error = None
+            db.commit()
+            return {"status": "unchanged", "changed": False}
+
+        # Page differs from the usual one: confirm with a second fetch so
+        # rotating/transient content does not raise a false alarm.
+        time.sleep(_REGISTRATION_CONFIRM_DELAY_SECONDS)
+        try:
+            confirm_hash = _fetch_registration_hash(site)
+        except Exception as exc:
+            site.status = "error"
+            site.last_error = str(exc)[:300]
+            db.commit()
+            return {"status": "error", "error": site.last_error, "changed": False}
+
+        site.last_checked_at = datetime.now()
+        site.last_hash = confirm_hash
+        if confirm_hash == site.baseline_hash:
+            site.status = "unchanged"
+            site.last_error = None
+            db.commit()
+            return {"status": "unchanged", "changed": False}
+        if confirm_hash != page_hash:
+            site.status = "unstable"
+            site.last_error = translate(lang, "registration.unstable_error")
+            db.commit()
+            logger.warning("Registration page unstable (changes every fetch): %s", site.name)
+            return {"status": "unstable", "changed": False, "error": site.last_error}
+
+        # Confirmed change from the usual page: possible registration opening.
+        site.status = "changed"
+        site.last_changed_at = datetime.now()
+        token = (cfg.get("telegram_token") or "").strip()
+        chat_id = (cfg.get("registration_chat_id") or "").strip() or (cfg.get("chat_id") or "").strip()
+        notified = False
+        if token and chat_id:
+            message = translate(
+                lang,
+                "registration.alert_message",
+                name=_escape_telegram_markdown(site.name),
+                url=_escape_telegram_markdown(site.url),
+            )
+            alert_in_silent = (cfg.get("registration_alert_in_silent_mode") or "true").strip().lower() == "true"
+            disable_notification = (
+                _is_silent_hour(cfg.get("silent_mode_start", ""), cfg.get("silent_mode_end", ""))
+                and not alert_in_silent
+            )
+            notified = send_telegram_message(token, chat_id, message, disable_notification=disable_notification)
+            if not notified:
+                # Keep the old baseline so the alert is retried next check.
+                site.last_error = translate(lang, "backend.telegram_api_error")
+                db.commit()
+                logger.error("Registration change at %s but Telegram alert failed", site.name)
+                return {"status": "changed", "changed": True, "notified": False, "error": site.last_error}
+        else:
+            site.last_error = translate(lang, "backend.telegram_missing_credentials")
+            logger.warning("Registration change at %s but Telegram is not configured", site.name)
+
+        site.baseline_hash = confirm_hash
+        if notified:
+            site.last_error = None
+        db.commit()
+        logger.info("Registration page changed: %s (notified=%s)", site.name, notified)
+        return {"status": "changed", "changed": True, "notified": notified}
+    finally:
+        db.close()
+
+
+def check_registration_sites_job() -> None:
+    """Scheduled job: check every enabled registration site."""
+    db = SessionLocal()
+    try:
+        site_ids = [row.id for row in db.query(RegistrationSite).filter(RegistrationSite.enabled == True).all()]  # noqa: E712
+    finally:
+        db.close()
+    for site_id in site_ids:
+        try:
+            check_registration_site(site_id)
+        except Exception as exc:
+            logger.error("Registration check error for site %s: %s", site_id, exc)
 
 
 def _mark_success(db, feed: Feed) -> None:

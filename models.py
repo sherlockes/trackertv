@@ -117,6 +117,33 @@ class GlobalConfig(Base):
     value: Optional[str] = Column(Text, nullable=True)
 
 
+class RegistrationSite(Base):
+    """Site watched for a change from its usual page (possible registration opening).
+
+    The first successful check stores the baseline hash of the normalised page
+    without alerting. Later checks compare against that baseline: a confirmed
+    change is treated as a possible registration opening and notified via
+    Telegram, and the new page becomes the baseline.
+    """
+    __tablename__ = "registration_sites"
+
+    id: int = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    name: str = Column(String(255), nullable=False)
+    url: str = Column(Text, nullable=False)
+    enabled: bool = Column(Boolean, default=True, nullable=False)
+    # One regex per line, removed from the normalised page before hashing.
+    ignore_patterns: Optional[str] = Column(Text, nullable=True)
+
+    # State: unknown (no baseline yet) / unchanged / changed / error / unstable
+    status: str = Column(String(20), default="unknown", nullable=False)
+    baseline_hash: Optional[str] = Column(String(64), nullable=True)
+    last_hash: Optional[str] = Column(String(64), nullable=True)
+    last_checked_at: Optional[datetime] = Column(DateTime, nullable=True)
+    last_changed_at: Optional[datetime] = Column(DateTime, nullable=True)
+    last_error: Optional[str] = Column(Text, nullable=True)
+    created_at: datetime = Column(DateTime, default=datetime.now, nullable=False)
+
+
 class SentItem(Base):
     """Deduplication tracker for processed RSS entries."""
     __tablename__ = "sent_items"
@@ -273,6 +300,9 @@ def init_db() -> None:
             "qbittorrent_url": "http://192.168.1.100:8080",
             "qbittorrent_username": "admin",
             "qbittorrent_password": "",
+            "registration_check_interval": "30",
+            "registration_chat_id": "",
+            "registration_alert_in_silent_mode": "true",
         }
         for k, v in defaults.items():
             row = db.get(GlobalConfig, k)

@@ -32,6 +32,7 @@ from models import (
     HistoricoEnlace,
     HistoricoSerie,
     MissingAlert,
+    RegistrationSite,
     SentItem,
     SeriesYearsCache,
     SessionLocal,
@@ -50,6 +51,7 @@ from plex_indexer import (
     sync_plex_catalog,
 )
 from rss_engine import (
+    check_registration_site,
     cleanup_missing_alerts,
     group_missing_alerts,
     import_legacy_rsstracker_data,
@@ -518,6 +520,9 @@ def feeds_run_all_submit():
 def config_page(request: Request, db: Session = Depends(get_db)):
     config = _get_global_config_dict(db)
     i18n = _get_active_i18n(db)
+    registration_sites = (
+        db.query(RegistrationSite).order_by(RegistrationSite.name).all()
+    )
     return templates.TemplateResponse(
         request=request,
         name="config.html",
@@ -526,6 +531,7 @@ def config_page(request: Request, db: Session = Depends(get_db)):
             "global_cfg": config,
             "i18n": i18n,
             "tab": "rss",
+            "registration_sites": registration_sites,
         },
     )
 
@@ -556,6 +562,9 @@ def config_save_submit(
     qbittorrent_url: str = Form("http://192.168.1.100:8080"),
     qbittorrent_username: str = Form("admin"),
     qbittorrent_password: str = Form(""),
+    registration_check_interval: str = Form("30"),
+    registration_chat_id: str = Form(""),
+    registration_alert_in_silent_mode: str = Form("false"),
     db: Session = Depends(get_db),
 ):
     selected_lang = (language or lang or "es").strip().lower()
@@ -584,6 +593,9 @@ def config_save_submit(
         "qbittorrent_url": qbittorrent_url.strip(),
         "qbittorrent_username": qbittorrent_username.strip(),
         "qbittorrent_password": qbittorrent_password.strip(),
+        "registration_check_interval": registration_check_interval.strip() or "30",
+        "registration_chat_id": registration_chat_id.strip(),
+        "registration_alert_in_silent_mode": "true" if registration_alert_in_silent_mode == "true" else "false",
     }
     for k, v in updates.items():
         row = db.get(GlobalConfig, k)
@@ -595,6 +607,138 @@ def config_save_submit(
     clear_qbittorrent_cache()
     reschedule_all_feeds()
     return RedirectResponse(url="/config", status_code=303)
+
+
+# --------------------------------------------------------------------------- #
+# Registration-opening watch (change from each site's usual page)             #
+# --------------------------------------------------------------------------- #
+
+def _valid_registration_url(url: str) -> bool:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(url or "")
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def _registration_site_payload(db: Session, site: RegistrationSite) -> Dict:
+    return {
+        "id": site.id,
+        "name": site.name,
+        "url": site.url,
+        "enabled": bool(site.enabled),
+        "status": site.status,
+        "last_checked_at": site.last_checked_at.strftime("%d/%m %H:%M") if site.last_checked_at else None,
+        "last_changed_at": site.last_changed_at.strftime("%d/%m %H:%M") if site.last_changed_at else None,
+        "last_error": site.last_error,
+    }
+
+
+@app.get("/api/registration-sites")
+def registration_sites_list(db: Session = Depends(get_db)):
+    sites = db.query(RegistrationSite).order_by(RegistrationSite.name).all()
+    return {"sites": [_registration_site_payload(db, site) for site in sites]}
+
+
+@app.post("/api/registration-sites")
+async def registration_site_create(request: Request, db: Session = Depends(get_db)):
+    body = await request.json()
+    url = (body.get("url") or "").strip()
+    if not _valid_registration_url(url):
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.invalid_url")},
+            status_code=400,
+        )
+    from urllib.parse import urlparse
+
+    name = (body.get("name") or "").strip() or urlparse(url).netloc
+    site = RegistrationSite(
+        name=name,
+        url=url,
+        enabled=bool(body.get("enabled", True)),
+        ignore_patterns=(body.get("ignore_patterns") or "").strip() or None,
+        status="unknown",
+    )
+    db.add(site)
+    db.commit()
+    db.refresh(site)
+    # First check right away: stores the usual page as baseline, no alert.
+    result = check_registration_site(site.id)
+    db.expire_all()
+    site = db.get(RegistrationSite, site.id)
+    return {"status": "ok", "site": _registration_site_payload(db, site), "result": result}
+
+
+@app.post("/api/registration-sites/{site_id}")
+async def registration_site_update(site_id: int, request: Request, db: Session = Depends(get_db)):
+    site = db.get(RegistrationSite, site_id)
+    if not site:
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.site_not_found")},
+            status_code=404,
+        )
+    body = await request.json()
+    url = (body.get("url") or site.url).strip()
+    if not _valid_registration_url(url):
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.invalid_url")},
+            status_code=400,
+        )
+    ignore_patterns = (body.get("ignore_patterns") or "").strip() or None
+    # A new URL or new ignore rules make the old baseline meaningless.
+    reset_baseline = url != site.url or ignore_patterns != site.ignore_patterns
+    site.name = (body.get("name") or site.name).strip() or site.name
+    site.url = url
+    site.ignore_patterns = ignore_patterns
+    if "enabled" in body:
+        site.enabled = bool(body.get("enabled"))
+    if reset_baseline:
+        site.baseline_hash = None
+        site.status = "unknown"
+        site.last_error = None
+    db.commit()
+    result = check_registration_site(site.id) if reset_baseline and site.enabled else None
+    db.expire_all()
+    site = db.get(RegistrationSite, site_id)
+    return {"status": "ok", "site": _registration_site_payload(db, site), "result": result}
+
+
+@app.post("/api/registration-sites/{site_id}/delete")
+def registration_site_delete(site_id: int, db: Session = Depends(get_db)):
+    site = db.get(RegistrationSite, site_id)
+    if not site:
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.site_not_found")},
+            status_code=404,
+        )
+    db.delete(site)
+    db.commit()
+    return {"status": "ok"}
+
+
+@app.post("/api/registration-sites/{site_id}/check")
+def registration_site_check(site_id: int, db: Session = Depends(get_db)):
+    if not db.get(RegistrationSite, site_id):
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.site_not_found")},
+            status_code=404,
+        )
+    result = check_registration_site(site_id)
+    db.expire_all()
+    site = db.get(RegistrationSite, site_id)
+    return {"status": "ok", "site": _registration_site_payload(db, site), "result": result}
+
+
+@app.post("/api/registration-sites/{site_id}/reset-baseline")
+def registration_site_reset_baseline(site_id: int, db: Session = Depends(get_db)):
+    if not db.get(RegistrationSite, site_id):
+        return JSONResponse(
+            {"status": "error", "message": _t(db, "registration.site_not_found")},
+            status_code=404,
+        )
+    result = check_registration_site(site_id, force_baseline=True)
+    db.expire_all()
+    site = db.get(RegistrationSite, site_id)
+    return {"status": "ok", "site": _registration_site_payload(db, site), "result": result}
 
 
 @app.post("/api/config/test-plex")
